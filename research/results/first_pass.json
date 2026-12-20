@@ -1,0 +1,29 @@
+{
+  "metadata": {
+    "run_date": "2026-12-21",
+    "created_at": "2026-12-21T00:23:44.390524+05:30",
+    "base_paths": 512,
+    "seed": 2026,
+    "scope": "synthetic OTC IRS portfolio; exploratory screens only",
+    "interpretation": "Single-seed hypothesis screens, not calibrated estimates or statistical conclusions. Confidence intervals and independent-seed replication remain outstanding."
+  },
+  "experiments": {
+    "wrong_way_risk": [
+      {"wrong_way_beta": -0.75, "cva": 182047.41831992686},
+      {"wrong_way_beta": 0.0, "cva": 401240.49491676636},
+      {"wrong_way_beta": 0.75, "cva": 700822.6726283521},
+      {"wrong_way_beta": 1.25, "cva": 878627.7420582849}
+    ],
+    "collateral": [
+      {"threshold": 0.0, "call_interval_steps": 1, "cva": 10078.868104362948, "peak_ee": 368528.1817578425},
+      {"threshold": 250000.0, "call_interval_steps": 1, "cva": 16167.355383443588, "peak_ee": 455040.58535746107},
+      {"threshold": 500000.0, "call_interval_steps": 1, "cva": 24179.369362642414, "peak_ee": 652369.692214584},
+      {"threshold": 250000.0, "call_interval_steps": 4, "cva": 17850.850506038558, "peak_ee": 607142.5754779364}
+    ],
+    "monte_carlo_convergence": [
+      {"n_paths": 128, "cva": 9700.250304041236},
+      {"n_paths": 256, "cva": 9780.337125241607},
+      {"n_paths": 512, "cva": 9750.20447691541}
+    ]
+  }
+}
