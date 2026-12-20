@@ -47,7 +47,7 @@ python -m pip install -e ".[test]"
 pytest
 ```
 
-The suite covers OU moments and reproducibility, correlation/configuration validation, swap sign conventions, par-at-inception behaviour, CSA transfer mechanics, MPOR alignment, a closed-form CVA oracle, wrong-way-risk directionality, controlled collateral/netting invariants, and end-to-end reproducibility. The current suite has 30 tests.
+The suite covers OU moments and reproducibility, correlation/configuration validation, swap sign conventions, par-at-inception behaviour, CSA transfer mechanics, MPOR alignment, a closed-form CVA oracle, wrong-way-risk directionality, controlled collateral/netting invariants, and end-to-end reproducibility. The current suite has 31 tests.
 
 ## Current model boundary
 
