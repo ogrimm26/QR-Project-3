@@ -1,0 +1,203 @@
+"""Streamlit dashboard for the OTC XVA Research Lab."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT / "src"))
+
+import plotly.express as px
+import plotly.graph_objects as go
+import streamlit as st
+
+from otcxva.data import demo_portfolio
+from otcxva.engine import run_engine
+from otcxva.experiments import run_research_suite
+from otcxva.models import CSAConfig, CreditConfig, SimulationConfig
+
+st.set_page_config(page_title="OTC XVA Lab", page_icon="◈", layout="wide")
+st.markdown(
+    """
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap');
+      html, body, [class*="css"] { font-family: 'Manrope', sans-serif; }
+      .stApp { background: radial-gradient(circle at 82% 0%, #15283a 0%, #0b1119 42%, #090e15 100%); }
+      [data-testid="stSidebar"] { background: #0c1621; border-right: 1px solid #243547; }
+      .hero { padding: 1.25rem 0 1.0rem 0; }
+      .eyebrow { color: #72d4c2; font: 500 0.72rem 'DM Mono', monospace; letter-spacing: .16em; text-transform: uppercase; }
+      .hero h1 { color: #edf4fa; font-size: 2.15rem; font-weight: 800; letter-spacing: -.045em; margin: .25rem 0; }
+      .hero p { color: #94a8bb; max-width: 800px; margin: .2rem 0 0; }
+      .metric-card { background: linear-gradient(135deg, rgba(23,40,56,.96), rgba(14,25,36,.96)); border: 1px solid #294256; border-radius: 13px; padding: 15px 17px; min-height: 105px; }
+      .metric-label { color: #9bb0c2; font: 500 .70rem 'DM Mono', monospace; letter-spacing: .11em; text-transform: uppercase; }
+      .metric-value { color: #f0f6fb; font: 700 1.52rem 'DM Mono', monospace; margin-top: 8px; }
+      .metric-sub { color: #6f879c; font-size: .76rem; margin-top: 3px; }
+      .section-label { color: #72d4c2; font: 500 .72rem 'DM Mono', monospace; letter-spacing: .14em; text-transform: uppercase; margin: .35rem 0 .6rem; }
+      .note { color: #9db0c1; background: rgba(24,42,58,.65); border-left: 3px solid #4cb9a7; padding: 10px 13px; border-radius: 5px; font-size: .83rem; }
+      .stButton button { border-radius: 9px; border: 1px solid #3f9e91; background: #167c73; color: white; font-weight: 700; }
+      div[data-testid="stMetric"] { background: transparent; }
+      h2, h3 { color: #e5eef5; }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+st.markdown(
+    """
+    <div class="hero">
+      <div class="eyebrow">Quant research / counterparty credit risk</div>
+      <h1>OTC XVA Research Lab</h1>
+      <p>Explore exposure, netting, collateral and wrong-way risk in a transparent, seeded
+      interest-rate swap portfolio. Every run is reproducible; every approximation is visible.</p>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+with st.sidebar:
+    st.markdown("### ◈ Research controls")
+    page = st.radio("Workspace", ["Exposure overview", "Stress & sensitivity", "Portfolio & assumptions", "Research agenda"])
+    st.divider()
+    paths = st.slider("Monte Carlo paths", 256, 10_000, 2048, step=256)
+    seed = st.number_input("Random seed", min_value=0, max_value=2**31 - 1, value=2026)
+    volatility_bp = st.slider("Key-rate volatility (bp / √yr)", 20, 150, 65, step=5)
+    hazard_pct = st.slider("Counterparty hazard (%)", 0.1, 5.0, 1.5, step=0.1)
+    wwr_beta = st.slider("Wrong-way loading β", -1.5, 1.5, 0.0, step=0.1)
+    threshold_lakh = st.slider("CSA threshold (₹ lakh)", 0, 100, 25, step=5)
+    call_interval = st.select_slider("Margin call interval", options=[1, 2, 4], value=1, format_func=lambda x: f"{x} week(s)")
+    mpor_steps = st.select_slider("MPOR", options=[0, 1, 2, 4], value=2, format_func=lambda x: f"{x} week(s)")
+    st.caption("Simulation updates automatically as assumptions change.")
+
+sim = SimulationConfig(n_paths=int(paths), seed=int(seed), volatility=volatility_bp / 10_000)
+csa = CSAConfig(
+    threshold=float(threshold_lakh) * 100_000,
+    minimum_transfer_amount=50_000,
+    margin_interval_steps=int(call_interval),
+    mpor_steps=int(mpor_steps),
+)
+credit = CreditConfig(counterparty_hazard=hazard_pct / 100, wrong_way_beta=float(wwr_beta))
+
+
+@st.cache_data(show_spinner=False)
+def cached_run(path_count: int, random_seed: int, vol: float, hazard: float, beta: float,
+               threshold: float, calls: int, mpor: int):
+    conf = SimulationConfig(n_paths=path_count, seed=random_seed, volatility=vol)
+    csa_conf = CSAConfig(threshold=threshold, minimum_transfer_amount=50_000,
+                         margin_interval_steps=calls, mpor_steps=mpor)
+    credit_conf = CreditConfig(counterparty_hazard=hazard, wrong_way_beta=beta)
+    return run_engine(demo_portfolio(), conf, csa_conf, credit_conf)
+
+
+with st.spinner("Simulating correlated rate factors and close-out exposures…"):
+    result = cached_run(int(paths), int(seed), volatility_bp / 10_000, hazard_pct / 100,
+                        float(wwr_beta), float(threshold_lakh) * 100_000,
+                        int(call_interval), int(mpor_steps))
+
+money_scale = 1_000_000
+fmt = lambda value: f"₹{value / money_scale:,.2f}m"
+
+if page == "Exposure overview":
+    k1, k2, k3, k4 = st.columns(4)
+    metrics = [
+        ("CVA", result.components["cva"], "counterparty credit loss"),
+        ("DVA benefit", result.components["dva"], "own-default adjustment"),
+        ("FVA + MVA", result.components["fva"] + result.components["mva"], "funding & IM proxy"),
+        ("Net XVA", result.total_xva, "CVA − DVA + FVA + MVA"),
+    ]
+    for column, (label, value, sub) in zip((k1, k2, k3, k4), metrics):
+        column.markdown(f'<div class="metric-card"><div class="metric-label">{label}</div><div class="metric-value">{fmt(value)}</div><div class="metric-sub">{sub}</div></div>', unsafe_allow_html=True)
+
+    left, right = st.columns([1.8, 1])
+    with left:
+        st.markdown('<div class="section-label">Exposure term structure</div>', unsafe_allow_html=True)
+        fig = go.Figure()
+        fig.add_trace(go.Scatter(x=result.times, y=result.profiles["pfe_97_5"] / money_scale,
+                                 mode="lines", name="PFE 97.5%", line=dict(width=1.5, color="#e8ad68"),
+                                 fill="tozeroy", fillcolor="rgba(232,173,104,.10)"))
+        fig.add_trace(go.Scatter(x=result.times, y=result.profiles["ee"] / money_scale,
+                                 mode="lines", name="Expected exposure", line=dict(width=3, color="#58c8b5")))
+        fig.add_trace(go.Scatter(x=result.times, y=result.profiles["ene"] / money_scale,
+                                 mode="lines", name="Expected negative exposure", line=dict(width=1.5, color="#849bb3", dash="dot")))
+        fig.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+                          height=390, margin=dict(l=10, r=10, t=20, b=10), xaxis_title="Years",
+                          yaxis_title="Exposure (₹ million)", legend=dict(orientation="h", y=1.08))
+        st.plotly_chart(fig, use_container_width=True)
+    with right:
+        st.markdown('<div class="section-label">XVA attribution</div>', unsafe_allow_html=True)
+        component_values = [result.components["cva"], -result.components["dva"],
+                            result.components["fva"], result.components["mva"]]
+        bar = go.Figure(go.Bar(x=["CVA", "−DVA", "FVA", "MVA"], y=[v / money_scale for v in component_values],
+                               marker_color=["#e8ad68", "#7797b4", "#58c8b5", "#9a8bd4"]))
+        bar.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+                          height=390, margin=dict(l=10, r=10, t=20, b=10), yaxis_title="₹ million")
+        st.plotly_chart(bar, use_container_width=True)
+
+    a, b, c = st.columns(3)
+    a.metric("Peak expected exposure", fmt(float(result.profiles["ee"].max())))
+    b.metric("Peak 97.5% PFE", fmt(float(result.profiles["pfe_97_5"].max())))
+    c.metric("Netting benefit (EPE proxy)", fmt(result.netting_benefit))
+    st.markdown('<div class="note">Model scope: Gaussian key-rate OU factors; frozen-annuity swap valuation; bilateral VM threshold/MTA/call cadence; discrete MPOR close-out proxy. These are research approximations, not production valuations or regulatory capital.</div>', unsafe_allow_html=True)
+
+elif page == "Stress & sensitivity":
+    st.markdown('<div class="section-label">Research experiment suite</div>', unsafe_allow_html=True)
+    st.caption("Seeded first-pass hypothesis screens; the dashboard recomputes them from the current run size.")
+    with st.spinner("Running parameter sweeps with common random numbers…"):
+        suite = run_research_suite(base_paths=min(int(paths), 2048), seed=int(seed))
+    left, right = st.columns(2)
+    with left:
+        st.subheader("H1 · Wrong-way risk")
+        fig = px.line(suite["wrong_way_risk"], x="wrong_way_beta", y="cva", markers=True,
+                      template="plotly_dark", labels={"wrong_way_beta": "Wrong-way loading β", "cva": "CVA (₹)"})
+        fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", height=330)
+        st.plotly_chart(fig, use_container_width=True)
+        st.dataframe(suite["wrong_way_risk"].style.format({"cva": "₹{:,.0f}"}), use_container_width=True, hide_index=True)
+    with right:
+        st.subheader("H2 · Collateral design")
+        coll = suite["collateral"].copy()
+        coll["scenario"] = coll.apply(lambda r: f"₹{r['threshold']/100000:.0f}L / {int(r['call_interval_steps'])} step", axis=1)
+        fig = px.bar(coll, x="scenario", y="cva", color="call_interval_steps", template="plotly_dark",
+                     labels={"scenario": "Threshold / call cadence", "cva": "CVA (₹)"})
+        fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", height=330, showlegend=False)
+        st.plotly_chart(fig, use_container_width=True)
+        st.dataframe(coll[["threshold", "call_interval_steps", "cva", "peak_ee"]].style.format(
+            {"threshold": "₹{:,.0f}", "cva": "₹{:,.0f}", "peak_ee": "₹{:,.0f}"}),
+            use_container_width=True, hide_index=True)
+    st.subheader("H3 · Monte Carlo convergence")
+    conv = suite["monte_carlo_convergence"]
+    fig = px.line(conv, x="n_paths", y="cva", markers=True, template="plotly_dark",
+                  labels={"n_paths": "Paths", "cva": "CVA (₹)"})
+    fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", height=300)
+    st.plotly_chart(fig, use_container_width=True)
+    st.caption("Convergence must be assessed with error bars / independent seeds before drawing statistical conclusions.")
+
+elif page == "Portfolio & assumptions":
+    st.markdown('<div class="section-label">Illustrative swap book</div>', unsafe_allow_html=True)
+    import pandas as pd
+    book = pd.DataFrame([trade.__dict__ for trade in demo_portfolio()])
+    st.dataframe(book, use_container_width=True, hide_index=True)
+    st.markdown('<div class="section-label">Model controls</div>', unsafe_allow_html=True)
+    st.json({
+        "paths": int(paths), "seed": int(seed), "horizon_years": sim.horizon,
+        "time_step_years": sim.dt, "time_step_approx_days": round(sim.dt * 365),
+        "mean_reversion": sim.mean_reversion,
+        "rate_volatility": sim.volatility, "tenor_nodes_years": list(sim.tenors),
+        "counterparty_hazard": credit.counterparty_hazard,
+        "wrong_way_beta": credit.wrong_way_beta,
+        "csa_threshold": csa.threshold, "minimum_transfer_amount": csa.minimum_transfer_amount,
+        "margin_interval_steps": csa.margin_interval_steps, "mpor_steps": csa.mpor_steps,
+    })
+    st.markdown('<div class="note">The demo portfolio is deterministic and synthetic. Notionals are INR-labelled for context only; the current engine is a single-currency stylised IRS model and does not calibrate to live INR curves or actual trades.</div>', unsafe_allow_html=True)
+
+else:
+    st.markdown('<div class="section-label">Research programme</div>', unsafe_allow_html=True)
+    st.subheader("Implemented now")
+    st.markdown("- Correlated tenor-factor OU simulation with exact transitions and antithetic paths.\n- Par-swap-rate / annuity proxy valuation and netting-set aggregation.\n- Bilateral variation margin with threshold, MTA, call frequency and a discrete MPOR close-out proxy.\n- CVA with lognormal wrong-way intensity coupling, DVA, funding-cost and DIM/MVA proxies.\n- Seeded sensitivity and Monte Carlo convergence screens.")
+    st.subheader("Next research tracks")
+    st.markdown("1. **Full curve engine:** multi-curve bootstrapping, OIS discounting, term IBOR projection, basis and cross-currency swaps.\n2. **Margin:** SIMM sensitivities, schedule-vs-model comparison, procyclicality and MPOR stress.\n3. **Nonlinear trades:** swaptions and Bermudan swaptions; LSM vs randomized neural-network continuation values.\n4. **XVA acceleration:** multi-output DIM surrogates, validation on held-out market states and nested-MC cost comparisons.\n5. **Wrong-way risk:** joint market-credit models, stochastic intensity calibration and stress-conditioned exposure.")
+    st.subheader("Research references")
+    st.markdown("- Villarino & Leitao (2026), *On deep learning for computing the dynamic initial margin and margin value adjustment*, Applied Mathematics and Computation 510, DOI: [10.1016/j.amc.2025.129679](https://doi.org/10.1016/j.amc.2025.129679).\n- Moroso Varona, Michańków & Sakowski (2025/2026 preprint), *Randomized Neural Networks for estimation of exposure profiles and CVA for American Equity Options*, [arXiv:2606.24309](https://arxiv.org/abs/2606.24309).\n- Jain & Chherawala (November 2026), *Two Roads to Initial Margin: Quantitative Model Versus Schedule in Indian OTC Derivatives*, NIBM Working Paper 68 (discussion paper; not peer-reviewed).\n- Casu, Kalotychou & Katsoulis (2025), *Stress testing OTC derivatives: Clearing reforms and market frictions*, Journal of Financial Stability 77, 101388, DOI: [10.1016/j.jfs.2025.101388](https://doi.org/10.1016/j.jfs.2025.101388).")
+    st.subheader("Open-source implementation references")
+    st.markdown("- [OpenGamma Strata](https://github.com/OpenGamma/Strata): trade, market-data, curve-calibration and scenario analytics architecture.\n- [QuantLib](https://github.com/lballabio/QuantLib): instrument and model-pricing reference implementation.\n- [rateslib](https://github.com/attack68/rateslib): Python-first rates and multi-curve analytics; source-available under commercial terms, not an open-source dependency.\n- [tf-quant-finance](https://github.com/google/tf-quant-finance): numerical patterns for differentiable quant finance; archived, so not a runtime dependency.")
+
+st.caption("OTC XVA Lab · seeded research build · synthetic data only")
