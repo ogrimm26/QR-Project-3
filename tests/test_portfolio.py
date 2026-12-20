@@ -29,3 +29,24 @@ def test_swap_annuity_is_positive_before_maturity_and_zero_after():
     assert swap_annuity(0.0, 5.0, 0.03) > 0
     assert swap_annuity(5.0, 5.0, 0.03) == 0
     assert swap_annuity(6.0, 5.0, 0.03) == 0
+
+def test_offsetting_trades_net_only_inside_the_same_netting_set():
+    config = SimulationConfig(horizon=1.0, dt=0.25, n_paths=32)
+    times, factors = simulate_rate_factors(config)
+    payer = SwapTrade("P", "CP-A", 10_000_000, 1.0, 0.04, 0.04, 2.0, +1)
+    receiver_same = SwapTrade("R", "CP-A", 10_000_000, 1.0, 0.04, 0.04, 2.0, -1)
+    receiver_other = SwapTrade("R2", "CP-B", 10_000_000, 1.0, 0.04, 0.04, 2.0, -1)
+
+    same_set, same_names, _ = value_portfolio(
+        factors, times, [payer, receiver_same], config.tenors, 0.03
+    )
+    separate_sets, separate_names, separate_trade_values = value_portfolio(
+        factors, times, [payer, receiver_other], config.tenors, 0.03
+    )
+
+    assert same_names == ["CP-A"]
+    np.testing.assert_allclose(same_set, 0.0, atol=1e-8)
+    assert separate_names == ["CP-A", "CP-B"]
+    np.testing.assert_allclose(separate_sets[:, :, 0], separate_trade_values[:, :, 0])
+    np.testing.assert_allclose(separate_sets[:, :, 1], separate_trade_values[:, :, 1])
+    assert np.any(np.abs(separate_sets) > 1e-8)
