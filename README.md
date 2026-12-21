@@ -22,6 +22,10 @@ Build an **OTC counterparty-risk digital twin** that makes the modelling chain i
 
 This is a research model, not a production pricing library, SA-CCR engine, SIMM implementation or regulatory capital calculator. Its purpose is to create hypotheses, test numerical properties and provide a clean platform for higher-fidelity extensions.
 
+## Multi-currency OTC research
+
+The `Multi-currency lab` adds deterministic domestic/foreign discount curves, covered-interest-parity FX forwards, deliverable FX-forward NPV, cashflow-based constant-notional fixed/fixed cross-currency swap valuation, FX spot delta and parallel curve DV01. It is deliberately separate from the stochastic IRS exposure engine: FX basis calibration, resettable swaps, NDF fixing conventions, collateral-currency discounting and joint FX/rates exposure remain roadmap items.
+
 ## Dashboard
 
 ```bash
@@ -31,10 +35,12 @@ python -m pip install -e ".[test]"
 streamlit run app.py
 ```
 
-The dashboard contains four workspaces:
+The dashboard contains six workspaces:
 
 - **Exposure overview** — EE/PFE/ENE profiles, XVA attribution and netting benefit.
 - **Stress & sensitivity** — wrong-way loading, CSA threshold/call cadence and path-count convergence.
+- **Multi-currency lab** — FX forwards, two-curve discounting, cross-currency swap cashflows and FX/curve sensitivities.
+- **Backtesting** — out-of-sample PFE exception coverage, Kupiec and Christoffersen diagnostics, exception timeline and EE forecast errors. Supports historical CSV uploads; the built-in held-out path is explicitly synthetic.
 - **Portfolio & assumptions** — the synthetic swap book and current model inputs.
 - **Research agenda** — implemented methods, open questions and source literature.
 
@@ -47,7 +53,7 @@ python -m pip install -e ".[test]"
 pytest
 ```
 
-The suite covers OU moments and reproducibility, correlation/configuration validation, swap sign conventions, par-at-inception behaviour, CSA transfer mechanics, MPOR alignment, a closed-form CVA oracle, wrong-way-risk directionality, controlled collateral/netting invariants, and end-to-end reproducibility. The current suite has 31 tests.
+The suite covers OU moments and reproducibility, correlation/configuration validation, swap sign conventions, par-at-inception behaviour, CSA transfer mechanics, MPOR alignment, a closed-form CVA oracle, wrong-way-risk directionality, controlled collateral/netting invariants, and end-to-end reproducibility. The current suite includes dedicated multi-currency curve, FX-forward, cross-currency swap and sensitivity tests in addition to the original IRS/XVA tests.
 
 ## Current model boundary
 
@@ -61,7 +67,7 @@ The suite covers OU moments and reproducibility, correlation/configuration valid
 | CVA | Hazard-rate Monte Carlo; optional lognormal wrong-way intensity | Stylised intensity coupling; no calibration to CDS or joint default model |
 | DVA/FVA/MVA | Transparent profile-based approximations | Not complete funding, own-credit or SIMM frameworks |
 
-Read [docs/methodology.md](docs/methodology.md) before interpreting results. Read [docs/research_agenda.md](docs/research_agenda.md) for the evidence base and planned experiments.
+Read [docs/methodology.md](docs/methodology.md), [docs/multicurrency_methodology.md](docs/multicurrency_methodology.md) and [docs/backtesting_methodology.md](docs/backtesting_methodology.md) before interpreting results. Read [docs/research_agenda.md](docs/research_agenda.md) for the evidence base and planned experiments.
 
 ## Roadmap
 
@@ -73,10 +79,12 @@ Read [docs/methodology.md](docs/methodology.md) before interpreting results. Rea
 - [x] Streamlit dashboard and baseline hypothesis screens
 - [ ] OIS discounting, term-index projection and curve bootstrapping
 - [ ] Key-rate DV01 and a sensitivity-based SIMM-style margin module
-- [ ] FX forwards / NDFs and cross-currency swaps
+- [x] Deterministic FX forwards and constant-notional cross-currency swap cashflows
+- [ ] FX forwards / NDFs integrated into stochastic joint FX/rates exposure
 - [ ] Swaptions and Bermudan exercise: LSM vs randomized neural networks
 - [ ] Calibrated stochastic intensity and market-credit dependence
 - [ ] Surrogate models for conditional exposure / DIM with strict out-of-sample validation
+- [x] PFE backtesting diagnostics (Kupiec / Christoffersen) and CSV ingestion
 - [ ] Bootstrap confidence intervals and independent-seed studies
 
 ## References and implementation inspiration

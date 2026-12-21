@@ -77,3 +77,61 @@ The framework uses coupled BSDEs and neural-network solvers for portfolio-wide x
 ## Data limitations
 
 Public trade-level bilateral OTC portfolios are generally not available in a form suitable for direct reproduction. The first version therefore uses synthetic trades and parameterised risk factors. Real market calibration should be a separate explicit data layer with quote timestamps, source, instrument definitions, curve conventions and stale-data checks. No synthetic chart should be labelled as an observed market fact.
+
+## New research update — multi-currency collateral and margin dynamics (December 2026)
+
+### 6. Collateral currency is a valuation and hedge risk factor
+
+**Yining Ding, Ruyi Liu and Marek Rutkowski (9 March 2026).** “Choice of Collateral Currency in Differential Swaps.” [arXiv:2603.07863](https://arxiv.org/abs/2603.07863).
+
+This work studies collateralised differential swaps whose cashflows are in one currency while collateral is denominated in another. Its central implication for this project is that collateral currency is not merely an operational flag: it can introduce FX and curve exposures and alter valuation/hedging even when contractual cashflows are domestic. The next XVA extension should therefore distinguish trade currency, collateral currency, and reporting currency, rather than converting every foreign cashflow at a fixed spot.
+
+### 7. Initial-margin procyclicality needs a dynamic response metric
+
+**Pedro Gurrola-Pérez and David Murphy (November 2025).** “The Impulsive Approach to procyclicality; measuring the reactiveness of risk-based initial margin models to changes in market conditions using impulse response functions.” *Borsa Istanbul Review*, 25(6), 1166–1182. [DOI: 10.1016/j.bir.2025.06.006](https://doi.org/10.1016/j.bir.2025.06.006).
+
+The impulse-response framing suggests a useful experiment beyond static IM comparisons: shock volatility and correlation, then measure the time profile and peak of the resulting margin response. We should report peak IM change, time-to-peak, cumulative liquidity demand and decay/recovery after a shock. This is a distinct objective from minimising average margin.
+
+### 8. Current supervisory focus on CCP margin procyclicality
+
+The Bank of England's **near-final Supervisory Statement on CCP margin** (2026) explicitly defines margin procyclicality as margin falling in calm periods and rising in stress, and notes that excessive responsiveness can amplify liquidity strains. [BoE supervisory statement](https://www.bankofengland.co.uk/paper/2026/ss/near-final-supervisory-statement-on-ccp-margin).
+
+This supports a dedicated liquidity-risk dashboard: initial-margin levels should be assessed over a full cycle, not only at a point-in-time stress percentile. Keep CCP margin and bilateral uncleared IM conceptually separate; the model rules and governance are not interchangeable.
+
+### 9. SIMM methodology is versioned and sensitivity-driven
+
+**ISDA SIMM v2.9+2606 (June 2026).** [Public methodology document](https://www.isda.org/a/ZYxiE/ISDA-SIMM_v2.92606_PUBLIC.pdf).
+
+The document describes SIMM for non-cleared OTC derivatives as a sensitivity-based model with defined risk factors, risk weights, correlations and aggregation. This is the correct architectural direction for a future margin module: first calculate instrument sensitivities under a declared risk-factor taxonomy, then apply the relevant methodology/version and aggregation. A simple historical VaR or absolute MPOR-change quantile must never be labelled SIMM.
+
+### 10. Market scale and the importance of netting
+
+ISDA's report on OTC derivatives markets in the second half of 2025 reports that close-out netting reduced total mark-to-market exposure by 85.3% at year-end 2025 and that leading participants collected $1.6 trillion of IM and VM for non-cleared derivatives exposures. [ISDA market statistics, 9 July 2026](https://www.isda.org/2026/07/09/key-trends-in-the-size-and-composition-of-otc-derivatives-markets-in-the-second-half-of-2025/).
+
+These market aggregates underline why the research platform should treat netting-set identity, collateral agreements and margin methodology as first-class data, not merely dashboard filters. They are market-level reported statistics, not parameters for our synthetic portfolio.
+
+## Multi-currency engine — implemented scope and boundary
+
+The new `curves.py`, `fx.py`, `xccy.py` and `multicurrency_risk.py` modules add:
+
+- A continuously compounded zero-curve object with log-linear discount-factor interpolation and flat zero-rate extrapolation.
+- Covered-interest-parity FX forwards using a declared domestic-per-foreign quote convention.
+- Deliverable FX-forward NPV in domestic currency.
+- Cashflow-based constant-notional fixed/fixed cross-currency swap NPV, discounting each leg on its own currency curve and converting the foreign leg at spot.
+- Parallel domestic/foreign curve DV01s and FX spot delta by finite-difference / analytic sensitivity.
+
+This is intentionally a deterministic valuation sandbox. It does **not** yet provide calibrated multi-curve bootstrapping, FX basis calibration, resettable-notional XCCY basis swaps, NDF fixing/settlement conventions, cross-currency collateral discounting, stochastic FX/rate dynamics, or multi-currency netting-set exposure. Those are the next model layers, not implied capabilities of this release.
+
+## Revised build sequence
+
+1. **Curve calibration:** add quote instruments and bootstrap OIS discount and term projection curves; reconcile par instruments and quote repricing.
+2. **FX basis:** bootstrap FX-forward / cross-currency basis inputs under explicit collateral currency; test covered-interest-parity and basis-adjusted parity.
+3. **Product conventions:** add NDF fixing/settlement, resettable XCCY notionals, calendars, payment lags and day-count conventions.
+4. **Multi-currency exposure:** simulate correlated rates and FX; value foreign cashflows under collateral-currency-dependent discounting; aggregate only within enforceable netting sets.
+5. **Margin and liquidity:** add sensitivity-based SIMM-style calculations with versioned parameters and impulse-response measures for margin procyclicality.
+6. **Independent validation:** benchmark vanilla swaps and FX/XCCY cashflows against QuantLib / Strata where product support exists; preserve independent analytic oracles for all simplified cases.
+
+
+## Exposure backtesting
+
+The dashboard now includes a PFE backtesting workspace with strict CSV input columns, exception-rate coverage, Kupiec unconditional-coverage, Christoffersen independence and conditional-coverage diagnostics, plus EE forecast MAE/RMSE/bias. The built-in demonstration uses a held-out simulated path and is explicitly not historical validation. See [backtesting methodology](backtesting_methodology.md) for the data contract, likelihood-ratio tests and interpretation limits.
