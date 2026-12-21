@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from otcxva.backtesting import backtest_exposure_forecasts
+from types import SimpleNamespace\n\nfrom otcxva.backtesting import backtest_exposure_forecasts, simulation_holdout_panel
 
 
 def test_perfect_pfe_coverage_and_ee_metrics():
@@ -86,3 +86,69 @@ def test_required_columns_and_target_rate_validation():
             pd.DataFrame({"observed_exposure": [0.0, 1.0], "pfe_975": [1.0, 1.0]}),
             target_exception_rate=1.0,
         )
+
+
+def test_forecast_timestamps_must_precede_realised_observation():
+    valid = pd.DataFrame({
+        "forecast_asof": ["2026-01-01", "2026-01-02", "2026-01-03"],
+        "observation_date": ["2026-01-08", "2026-01-09", "2026-01-10"],
+        "observed_exposure": [0.0, 2.0, 0.0],
+        "pfe_975": [1.0, 1.0, 1.0],
+        "horizon_days": [7, 7, 7],
+    })
+    assert backtest_exposure_forecasts(valid)["n_observations"] == 3
+    leaked = valid.copy()
+    leaked.loc[1, "forecast_asof"] = "2026-01-10"
+    with pytest.raises(ValueError, match="must precede"):
+        backtest_exposure_forecasts(leaked)
+
+
+def test_mixed_horizons_or_currencies_cannot_be_pooled():
+    data = pd.DataFrame({
+        "observed_exposure": [0.0, 2.0, 0.0],
+        "pfe_975": [1.0, 1.0, 1.0],
+        "horizon_days": [10, 10, 20],
+        "currency": ["INR", "INR", "USD"],
+    })
+    with pytest.raises(ValueError, match="mixed currency"):
+        backtest_exposure_forecasts(data)
+
+
+def test_rolling_exception_rate_uses_trailing_window():
+    data = pd.DataFrame({
+        "observed_exposure": [2.0, 0.0, 2.0, 2.0, 0.0],
+        "pfe_975": [1.0] * 5,
+    })
+    result = backtest_exposure_forecasts(data, rolling_window=3)
+    np.testing.assert_allclose(
+        result["rolling_exception_rate"],
+        [np.nan, np.nan, 2 / 3, 1.0, 2 / 3],
+        equal_nan=True,
+    )
+
+
+def test_simulation_holdout_forecast_excludes_heldout_path():
+    paths = np.array([
+        [[100.0], [100.0]],
+        [[1.0], [3.0]],
+        [[3.0], [5.0]],
+        [[5.0], [7.0]],
+    ])
+    result = SimpleNamespace(exposure_paths=paths, times=np.array([0.0, 1.0]))
+    panel = simulation_holdout_panel(result, confidence_level=0.5, holdout_path=0)
+    np.testing.assert_allclose(panel["observed_exposure"], [100.0, 100.0])
+    np.testing.assert_allclose(panel["predicted_ee"], [3.0, 5.0])
+    np.testing.assert_allclose(panel["pfe_975"], [3.0, 5.0])
+    assert panel["target_exception_rate"].iloc[0] == pytest.approx(0.5)
+
+
+def test_simulation_holdout_rejects_insufficient_paths_and_invalid_index():
+    result = SimpleNamespace(
+        exposure_paths=np.ones((2, 3, 1)),
+        times=np.array([0.0, 0.5, 1.0]),
+    )
+    with pytest.raises(ValueError, match="at least three"):
+        simulation_holdout_panel(result)
+    result.exposure_paths = np.ones((3, 3, 1))
+    with pytest.raises(ValueError, match="holdout_path"):
+        simulation_holdout_panel(result, holdout_path=3)
