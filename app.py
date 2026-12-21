@@ -241,6 +241,8 @@ elif page == "Backtesting":
         "observation_date": ["2026-01-08", "2026-01-09"],
         "horizon_days": [7, 7],
         "currency": ["INR", "INR"],
+        "portfolio_id": ["demo_book", "demo_book"],
+        "model_version": ["otcxva-0.1", "otcxva-0.1"],
         "observed_exposure": [0.0, 125000.0],
         "pfe_975": [100000.0, 110000.0],
         "predicted_ee": [45000.0, 52000.0],
