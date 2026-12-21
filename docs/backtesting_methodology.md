@@ -9,6 +9,8 @@ Each row is one realised portfolio-level observation at a fixed horizon. Require
 - `forecast_asof`: timestamp at which the forecast was generated.
 - `observation_date`: timestamp of the realised exposure.
 
+The timestamp pair is strongly recommended for historical uploads and must be supplied together when used. Legacy files without timestamps remain accepted, but cannot be checked for look-ahead.
+
 Recommended scope fields are `portfolio_id`, `netting_set`, `currency`, `horizon_days` and `model_version`; `predicted_ee` is optional. Every forecast timestamp must strictly precede its observation. If any scope field is present, the current pooled test requires it to be constant across the file. Partition the data and run separate tests rather than pooling different currencies, horizons, netting sets, portfolios or model versions. This prevents a misleading aggregate coverage statistic from hiding a local calibration failure.
 
 The implementation rejects missing or invalid timestamps, forecast look-ahead, duplicate/out-of-order observation dates, mixed scope fields, non-finite values and negative positive-exposure inputs. It does not silently repair, resample, interpolate or currency-convert observations.
