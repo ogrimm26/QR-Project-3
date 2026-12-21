@@ -1,5 +1,6 @@
 """OTC XVA research and simulation toolkit."""
 
+from .backtesting import backtest_exposure_forecasts
 from .curves import DiscountCurve
 from .engine import run_engine
 from .fx import FXForward, fx_forward_rate
@@ -10,6 +11,6 @@ from .xccy import CrossCurrencySwap, FixedLeg
 __all__ = [
     "CSAConfig", "CreditConfig", "CrossCurrencySwap", "DiscountCurve",
     "FXForward", "FixedLeg", "SimulationConfig", "SwapTrade",
-    "fx_forward_rate", "fx_forward_sensitivities", "run_engine",
+    "backtest_exposure_forecasts", "fx_forward_rate", "fx_forward_sensitivities", "run_engine",
     "xccy_swap_sensitivities",
 ]
