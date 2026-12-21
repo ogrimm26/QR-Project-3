@@ -95,10 +95,11 @@ def simulation_holdout_panel(
     portfolio_paths = paths.sum(axis=2)
     forecast_paths = np.delete(portfolio_paths, holdout_path, axis=0)
     alpha = 1.0 - confidence_level
+    pfe_column = f"pfe_{int(round(confidence_level * 1000))}"
     return pd.DataFrame({
         "time_years": times,
         "observed_exposure": portfolio_paths[holdout_path],
-        "pfe_975": np.quantile(forecast_paths, confidence_level, axis=0),
+        pfe_column: np.quantile(forecast_paths, confidence_level, axis=0),
         "predicted_ee": forecast_paths.mean(axis=0),
     }).assign(target_exception_rate=alpha)
 
