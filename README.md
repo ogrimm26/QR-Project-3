@@ -22,7 +22,7 @@ Build an **OTC counterparty-risk digital twin** that makes the modelling chain i
 
 This is a research model, not a production pricing library, SA-CCR engine, SIMM implementation or regulatory capital calculator. Its purpose is to create hypotheses, test numerical properties and provide a clean platform for higher-fidelity extensions.
 
-## Dashboard
+## Multi-currency OTC research\n\nThe `Multi-currency lab` adds deterministic domestic/foreign discount curves, covered-interest-parity FX forwards, deliverable FX-forward NPV, cashflow-based constant-notional fixed/fixed cross-currency swap valuation, FX spot delta and parallel curve DV01. It is deliberately separate from the stochastic IRS exposure engine: FX basis calibration, resettable swaps, NDF fixing conventions, collateral-currency discounting and joint FX/rates exposure remain roadmap items.\n\n## Dashboard
 
 ```bash
 python -m venv .venv
@@ -35,7 +35,7 @@ The dashboard contains four workspaces:
 
 - **Exposure overview** — EE/PFE/ENE profiles, XVA attribution and netting benefit.
 - **Stress & sensitivity** — wrong-way loading, CSA threshold/call cadence and path-count convergence.
-- **Portfolio & assumptions** — the synthetic swap book and current model inputs.
+- **Multi-currency lab** — FX forwards, two-curve discounting, cross-currency swap cashflows and FX/curve sensitivities.\n- **Portfolio & assumptions** — the synthetic swap book and current model inputs.
 - **Research agenda** — implemented methods, open questions and source literature.
 
 All default data is synthetic and deterministic. No credentials or external market-data connection are required.
@@ -47,7 +47,7 @@ python -m pip install -e ".[test]"
 pytest
 ```
 
-The suite covers OU moments and reproducibility, correlation/configuration validation, swap sign conventions, par-at-inception behaviour, CSA transfer mechanics, MPOR alignment, a closed-form CVA oracle, wrong-way-risk directionality, controlled collateral/netting invariants, and end-to-end reproducibility. The current suite has 31 tests.
+The suite covers OU moments and reproducibility, correlation/configuration validation, swap sign conventions, par-at-inception behaviour, CSA transfer mechanics, MPOR alignment, a closed-form CVA oracle, wrong-way-risk directionality, controlled collateral/netting invariants, and end-to-end reproducibility. The current suite includes dedicated multi-currency curve, FX-forward, cross-currency swap and sensitivity tests in addition to the original IRS/XVA tests.
 
 ## Current model boundary
 
