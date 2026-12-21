@@ -6,11 +6,11 @@ simulated paths; the dashboard's internal example is labelled as synthetic.
 """
 from __future__ import annotations
 
+from math import erfc, sqrt
 from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
-from math import erfc, sqrt
 
 
 @dataclass(frozen=True)
