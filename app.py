@@ -175,6 +175,7 @@ elif page == "Multi-currency lab":
     from otcxva.curves import DiscountCurve
     from otcxva.fx import FXForward, fx_forward_rate
     from otcxva.xccy import CrossCurrencySwap, FixedLeg
+    from otcxva.multicurrency_risk import fx_forward_sensitivities, xccy_swap_sensitivities
 
     st.markdown('<div class="section-label">Covered interest parity / collateral-aware cashflows</div>', unsafe_allow_html=True)
     st.caption("A deterministic multi-curve sandbox. Rates and FX are illustrative inputs, not live market quotes.")
@@ -196,7 +197,12 @@ elif page == "Multi-currency lab":
         st.metric("CIP forward", f"{forward:,.5f}")
         st.metric("Forward points", f"{(forward-spot):+,.5f}")
         st.metric("Fair-strike NPV", f"₹{trade.npv_domestic():,.6f}")
-        st.markdown('<div class="note">Quote convention: domestic currency units per one foreign currency unit. F = S × DF_foreign / DF_domestic. The NPV is from the perspective of receiving foreign currency and paying the strike in domestic currency.</div>', unsafe_allow_html=True)
+        fx_risk = fx_forward_sensitivities(trade)
+        st.metric("FX spot delta", f"₹{fx_risk['spot_delta']:,.0f} per FX unit")
+        risk_left, risk_right = st.columns(2)
+        risk_left.metric("Domestic +1bp ΔNPV", f"₹{fx_risk['domestic_dv01']:,.0f}")
+        risk_right.metric("Foreign +1bp ΔNPV", f"₹{fx_risk['foreign_dv01']:,.0f}")
+        st.markdown('<div class="note">Quote convention: domestic currency units per one foreign currency unit. F = S × DF_foreign / DF_domestic. The NPV is from the perspective of receiving foreign currency and paying the strike in domestic currency. Curve sensitivities are parallel +1bp zero-rate bumps, not a calibrated key-rate risk report.</div>', unsafe_allow_html=True)
 
     tenors = [0.25, 0.5, 1, 2, 3, 5, 7, 10]
     forwards = [fx_forward_rate(spot, t, domestic_curve, foreign_curve) for t in tenors]
@@ -213,6 +219,11 @@ elif page == "Multi-currency lab":
     xccy = CrossCurrencySwap("DEMO-CCS", "CP-XCCY", pay_leg, receive_leg, spot,
                              domestic_curve, foreign_curve)
     st.metric("Illustrative XCCY NPV (domestic currency)", f"₹{xccy.npv_domestic():,.2f}")
+    xccy_risk = xccy_swap_sensitivities(xccy)
+    risk_a, risk_b, risk_c = st.columns(3)
+    risk_a.metric("FX spot delta", f"₹{xccy_risk['spot_delta']:,.0f} per FX unit")
+    risk_b.metric("Domestic +1bp ΔNPV", f"₹{xccy_risk['domestic_dv01']:,.0f}")
+    risk_c.metric("Foreign +1bp ΔNPV", f"₹{xccy_risk['foreign_dv01']:,.0f}")
     st.markdown('<div class="note">Each currency leg is discounted on its own curve and the foreign-currency PV is translated at spot. Production valuation additionally requires market conventions, payment schedules, basis calibration, collateral currency, FX reset mechanics where applicable, and independent benchmark checks.</div>', unsafe_allow_html=True)
 
 elif page == "Portfolio & assumptions":
