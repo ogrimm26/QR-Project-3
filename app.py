@@ -57,7 +57,7 @@ st.markdown(
 
 with st.sidebar:
     st.markdown("### ◈ Research controls")
-    page = st.radio("Workspace", ["Exposure overview", "Stress & sensitivity", "Portfolio & assumptions", "Research agenda"])
+    page = st.radio("Workspace", ["Exposure overview", "Stress & sensitivity", "Multi-currency lab", "Portfolio & assumptions", "Research agenda"])
     st.divider()
     paths = st.slider("Monte Carlo paths", 256, 10_000, 2048, step=256)
     seed = st.number_input("Random seed", min_value=0, max_value=2**31 - 1, value=2026)
@@ -170,6 +170,50 @@ elif page == "Stress & sensitivity":
     fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", height=300)
     st.plotly_chart(fig, use_container_width=True)
     st.caption("Convergence must be assessed with error bars / independent seeds before drawing statistical conclusions.")
+
+elif page == "Multi-currency lab":
+    from otcxva.curves import DiscountCurve
+    from otcxva.fx import FXForward, fx_forward_rate
+    from otcxva.xccy import CrossCurrencySwap, FixedLeg
+
+    st.markdown('<div class="section-label">Covered interest parity / collateral-aware cashflows</div>', unsafe_allow_html=True)
+    st.caption("A deterministic multi-curve sandbox. Rates and FX are illustrative inputs, not live market quotes.")
+    left, right = st.columns(2)
+    with left:
+        spot = st.number_input("Spot FX · domestic per foreign", min_value=0.01, value=83.0, step=0.1)
+        domestic_rate = st.slider("Domestic flat zero rate (%)", -1.0, 15.0, 4.0, step=0.25)
+        foreign_rate = st.slider("Foreign flat zero rate (%)", -1.0, 15.0, 2.0, step=0.25)
+        notional = st.number_input("Foreign notional", min_value=1000, value=5_000_000, step=100_000)
+        maturity = st.slider("Maturity (years)", 0.25, 10.0, 3.0, step=0.25)
+    domestic_curve = DiscountCurve((0.0, 1.0, 2.0, 5.0, 10.0),
+                                   (0.0, domestic_rate/100, domestic_rate/100, domestic_rate/100, domestic_rate/100))
+    foreign_curve = DiscountCurve((0.0, 1.0, 2.0, 5.0, 10.0),
+                                  (0.0, foreign_rate/100, foreign_rate/100, foreign_rate/100, foreign_rate/100))
+    forward = fx_forward_rate(spot, maturity, domestic_curve, foreign_curve)
+    trade = FXForward("DEMO-FX-FWD", "CP-FX", float(notional), maturity, forward,
+                      spot, domestic_curve, foreign_curve)
+    with right:
+        st.metric("CIP forward", f"{forward:,.5f}")
+        st.metric("Forward points", f"{(forward-spot):+,.5f}")
+        st.metric("Fair-strike NPV", f"₹{trade.npv_domestic():,.6f}")
+        st.markdown('<div class="note">Quote convention: domestic currency units per one foreign currency unit. F = S × DF_foreign / DF_domestic. The NPV is from the perspective of receiving foreign currency and paying the strike in domestic currency.</div>', unsafe_allow_html=True)
+
+    tenors = [0.25, 0.5, 1, 2, 3, 5, 7, 10]
+    forwards = [fx_forward_rate(spot, t, domestic_curve, foreign_curve) for t in tenors]
+    curve_fig = px.line(x=tenors, y=forwards, markers=True, template="plotly_dark",
+                        labels={"x": "Maturity (years)", "y": "Forward FX"})
+    curve_fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", height=300)
+    st.plotly_chart(curve_fig, use_container_width=True)
+
+    st.subheader("Constant-notional cross-currency swap")
+    st.caption("Two fixed legs with initial exchanges omitted and final principal exchanges included. This is a cashflow valuation demonstrator, not a resettable XCCY basis swap.")
+    domestic_notional = spot * float(notional)
+    pay_leg = FixedLeg(domestic_notional, domestic_rate/100, (1.0, 2.0, 3.0), (1.0, 1.0, 1.0), True)
+    receive_leg = FixedLeg(float(notional), foreign_rate/100, (1.0, 2.0, 3.0), (1.0, 1.0, 1.0), False)
+    xccy = CrossCurrencySwap("DEMO-CCS", "CP-XCCY", pay_leg, receive_leg, spot,
+                             domestic_curve, foreign_curve)
+    st.metric("Illustrative XCCY NPV (domestic currency)", f"₹{xccy.npv_domestic():,.2f}")
+    st.markdown('<div class="note">Each currency leg is discounted on its own curve and the foreign-currency PV is translated at spot. Production valuation additionally requires market conventions, payment schedules, basis calibration, collateral currency, FX reset mechanics where applicable, and independent benchmark checks.</div>', unsafe_allow_html=True)
 
 elif page == "Portfolio & assumptions":
     st.markdown('<div class="section-label">Illustrative swap book</div>', unsafe_allow_html=True)
