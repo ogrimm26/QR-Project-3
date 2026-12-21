@@ -145,6 +145,8 @@ def _validate_snapshot_scope(data: pd.DataFrame) -> None:
 
     # A single likelihood-ratio test assumes one coherent observation population.
     for column in ("netting_set", "portfolio_id", "currency", "horizon_days", "model_version"):
+        if column in data.columns and data[column].isna().any():
+            raise ValueError(f"{column} values must be present when the column is supplied")
         if column in data.columns and data[column].nunique(dropna=False) != 1:
             raise ValueError(
                 f"mixed {column} values cannot be pooled; run separate backtests by {column}"
