@@ -8,6 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "src"))
 
+import numpy as np
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
