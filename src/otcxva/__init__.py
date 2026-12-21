@@ -1,6 +1,7 @@
 """OTC XVA research and simulation toolkit."""
 
 from .backtesting import (
+    backtest_by_regime,
     backtest_exposure_forecasts,
     build_forecast_snapshot,
     simulation_holdout_panel,
@@ -21,6 +22,7 @@ __all__ = [
     "FixedLeg",
     "SimulationConfig",
     "SwapTrade",
+    "backtest_by_regime",
     "backtest_exposure_forecasts",
     "build_forecast_snapshot",
     "fx_forward_rate",
