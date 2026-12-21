@@ -161,7 +161,7 @@ def backtest_exposure_forecasts(
         independence_lr=independence_lr,
         independence_p_value=_chi2_1_sf(independence_lr),
         conditional_coverage_lr=conditional_lr,
-        conditional_coverage_p_value=_chi2_1_sf(conditional_lr),
+        conditional_coverage_p_value=float(np.exp(-conditional_lr / 2.0)),
         exceptions=exceptions,
         ee_mae=ee_mae,
         ee_rmse=ee_rmse,
