@@ -140,7 +140,7 @@ def test_simulation_holdout_forecast_excludes_heldout_path():
     panel = simulation_holdout_panel(result, confidence_level=0.5, holdout_path=0)
     np.testing.assert_allclose(panel["observed_exposure"], [100.0, 100.0])
     np.testing.assert_allclose(panel["predicted_ee"], [3.0, 5.0])
-    np.testing.assert_allclose(panel["pfe_975"], [3.0, 5.0])
+    np.testing.assert_allclose(panel["pfe_500"], [3.0, 5.0])
     assert panel["target_exception_rate"].iloc[0] == pytest.approx(0.5)
 
 
@@ -154,3 +154,24 @@ def test_simulation_holdout_rejects_insufficient_paths_and_invalid_index():
     result.exposure_paths = np.ones((3, 3, 1))
     with pytest.raises(ValueError, match="holdout_path"):
         simulation_holdout_panel(result, holdout_path=3)
+
+
+
+def test_snapshot_scope_fields_cannot_be_missing():
+    data = pd.DataFrame({
+        "observed_exposure": [0.0, 2.0],
+        "pfe_975": [1.0, 1.0],
+        "currency": ["INR", None],
+    })
+    with pytest.raises(ValueError, match="currency values must be present"):
+        backtest_exposure_forecasts(data)
+
+
+def test_forecast_timestamp_columns_must_be_paired():
+    data = pd.DataFrame({
+        "forecast_asof": ["2026-01-01", "2026-01-02"],
+        "observed_exposure": [0.0, 1.0],
+        "pfe_975": [1.0, 1.0],
+    })
+    with pytest.raises(ValueError, match="must be supplied together"):
+        backtest_exposure_forecasts(data)
