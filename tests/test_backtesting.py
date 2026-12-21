@@ -1,8 +1,8 @@
+from types import SimpleNamespace
+
 import numpy as np
 import pandas as pd
 import pytest
-
-from types import SimpleNamespace
 
 from otcxva.backtesting import backtest_exposure_forecasts, simulation_holdout_panel
 
