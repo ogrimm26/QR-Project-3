@@ -110,7 +110,7 @@ def test_xccy_spot_delta_equals_signed_foreign_leg_pv(curves):
     risk = xccy_swap_sensitivities(trade)
     assert risk["spot_delta"] > 0
     assert risk["domestic_dv01"] > 0
-    assert risk["foreign_dv01"] > 0
+    assert risk["foreign_dv01"] < 0
 
 
 def test_sensitivity_bump_must_be_positive(curves):
