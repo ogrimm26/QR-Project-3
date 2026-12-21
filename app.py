@@ -15,6 +15,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from otcxva.backtesting import (
+    backtest_by_regime,
     backtest_exposure_forecasts,
     build_forecast_snapshot,
     simulation_holdout_panel,
@@ -338,6 +339,24 @@ elif page == "Backtesting":
                 e2.metric("EE forecast RMSE", f"{bt['ee_rmse']:,.2f}")
                 e3.metric("EE forecast bias", f"{bt['ee_bias']:+,.2f}")
             st.markdown(f'<div class="note">Data: {source_label}. Kupiec tests unconditional exception frequency; Christoffersen tests first-order exception independence. A non-rejection is not proof of model correctness. Historical conclusions require timestamped forecasts strictly before outcomes, one fixed portfolio/currency/horizon/model scope per test, sufficient sample size and appropriate treatment of overlapping horizons.</div>', unsafe_allow_html=True)
+
+            if "regime" in backtest_data.columns:
+                st.subheader("Stress / regime coverage")
+                regime_summary = backtest_by_regime(backtest_data)
+                st.dataframe(regime_summary, use_container_width=True, hide_index=True)
+                chart_data = regime_summary.dropna(subset=["exception_rate"])
+                if not chart_data.empty:
+                    regime_fig = px.bar(
+                        chart_data, x="regime", y="exception_rate", template="plotly_dark",
+                        hover_data=["observations", "exceptions", "kupiec_p_value"],
+                    )
+                    regime_fig.add_hline(y=bt["target_exception_rate"], line_dash="dash", annotation_text="Target")
+                    regime_fig.update_layout(
+                        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+                        height=280, yaxis_tickformat=".1%",
+                    )
+                    st.plotly_chart(regime_fig, use_container_width=True)
+
             st.dataframe(bt["summary"], use_container_width=True, hide_index=True)
         except (KeyError, ValueError) as exc:
             st.error(f"Backtest input validation failed: {exc}")
