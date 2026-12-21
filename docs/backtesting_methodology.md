@@ -45,3 +45,8 @@ A meaningful historical backtest requires consistent trade population and nettin
 ## Forecast snapshot export
 
 The dashboard can export the current engine run's 97.5% PFE and EE at a selected business-day horizon. The export records the forecast-as-of timestamp, observation date, portfolio, currency, horizon and model version. The realised exposure field is deliberately blank: populate it only after the outcome is observed, without changing the archived forecast. The engine grid uses a 252-business-day year and the nearest grid point; the selected horizon must be within half a grid step. This is a downloadable forecast archive primitive, not a persistent database. Store the file under the organisation's normal immutable model-output controls.
+
+
+## Stress-period and regime stratification
+
+If the uploaded panel includes a `regime` column, the dashboard computes separate exception coverage, Kupiec and Christoffersen diagnostics, and EE errors for each regime. Labels must be assigned from information available independently of the realised exposure (for example, a pre-specified market-volatility or liquidity threshold). The implementation never infers stress labels from PFE breaches. Regimes with fewer than two observations are marked insufficient and receive no p-values. For statistically meaningful inference, use pre-declared regime rules, adequate samples and confidence intervals; regime comparisons are descriptive when sample sizes are small.
