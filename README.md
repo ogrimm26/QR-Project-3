@@ -31,7 +31,7 @@ python -m pip install -e ".[test]"
 streamlit run app.py
 ```
 
-The dashboard contains four workspaces:
+The dashboard contains six workspaces:
 
 - **Exposure overview** — EE/PFE/ENE profiles, XVA attribution and netting benefit.
 - **Stress & sensitivity** — wrong-way loading, CSA threshold/call cadence and path-count convergence.
@@ -73,11 +73,11 @@ Read [docs/methodology.md](docs/methodology.md) and [docs/multicurrency_methodol
 - [x] Streamlit dashboard and baseline hypothesis screens
 - [ ] OIS discounting, term-index projection and curve bootstrapping
 - [ ] Key-rate DV01 and a sensitivity-based SIMM-style margin module
-- [ ] FX forwards / NDFs and cross-currency swaps
+- [x] Deterministic FX forwards and constant-notional cross-currency swap cashflows\n- [ ] FX forwards / NDFs integrated into stochastic joint FX/rates exposure
 - [ ] Swaptions and Bermudan exercise: LSM vs randomized neural networks
 - [ ] Calibrated stochastic intensity and market-credit dependence
 - [ ] Surrogate models for conditional exposure / DIM with strict out-of-sample validation
-- [ ] Bootstrap confidence intervals and independent-seed studies
+- [x] PFE backtesting diagnostics (Kupiec / Christoffersen) and CSV ingestion\n- [ ] Bootstrap confidence intervals and independent-seed studies
 
 ## References and implementation inspiration
 
