@@ -61,7 +61,7 @@ The suite covers OU moments and reproducibility, correlation/configuration valid
 | CVA | Hazard-rate Monte Carlo; optional lognormal wrong-way intensity | Stylised intensity coupling; no calibration to CDS or joint default model |
 | DVA/FVA/MVA | Transparent profile-based approximations | Not complete funding, own-credit or SIMM frameworks |
 
-Read [docs/methodology.md](docs/methodology.md) before interpreting results. Read [docs/research_agenda.md](docs/research_agenda.md) for the evidence base and planned experiments.
+Read [docs/methodology.md](docs/methodology.md) and [docs/multicurrency_methodology.md](docs/multicurrency_methodology.md) before interpreting results. Read [docs/research_agenda.md](docs/research_agenda.md) for the evidence base and planned experiments.
 
 ## Roadmap
 
