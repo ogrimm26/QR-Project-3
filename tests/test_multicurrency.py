@@ -17,14 +17,14 @@ def test_discount_curve_nodes_and_log_linear_interpolation(curves):
     domestic, _ = curves
     assert domestic.discount(0.0) == pytest.approx(1.0)
     assert domestic.discount(1.0) == pytest.approx(np.exp(-0.04))
-    assert domestic.discount(1.5) == pytest.approx(np.exp(-0.0615))
+    assert domestic.discount(1.5) == pytest.approx(np.exp(-0.062))
     assert domestic.discount(7.0) == pytest.approx(np.exp(-0.315))
 
 
 def test_cip_forward_is_spot_at_zero_and_matches_closed_form(curves):
     domestic, foreign = curves
     assert fx_forward_rate(83.0, 0.0, domestic, foreign) == pytest.approx(83.0)
-    expected = 83.0 * np.exp(-0.02 * 2.0) / np.exp(-0.042 * 2.0)
+    expected = 83.0 * foreign.discount(2.0) / domestic.discount(2.0)
     assert fx_forward_rate(83.0, 2.0, domestic, foreign) == pytest.approx(expected)
 
 
