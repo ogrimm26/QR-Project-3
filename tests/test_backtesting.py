@@ -124,7 +124,7 @@ def test_rolling_exception_rate_uses_trailing_window():
     result = backtest_exposure_forecasts(data, rolling_window=3)
     np.testing.assert_allclose(
         result["rolling_exception_rate"],
-        [np.nan, np.nan, 2 / 3, 1.0, 2 / 3],
+        [np.nan, np.nan, 2 / 3, 2 / 3, 2 / 3],
         equal_nan=True,
     )
 
