@@ -312,3 +312,64 @@ def build_forecast_snapshot(
         "pfe_975": pfe,
         "predicted_ee": ee,
     }])
+
+
+def backtest_by_regime(
+    data: pd.DataFrame,
+    regime_col: str = "regime",
+    observed_col: str = "observed_exposure",
+    pfe_col: str = "pfe_975",
+    expected_col: str = "predicted_ee",
+    target_exception_rate: float = 0.025,
+) -> pd.DataFrame:
+    """Return PFE coverage diagnostics separately for each supplied market regime.
+
+    Regime labels must be assigned independently of the realised exposure outcome
+    (for example, using a pre-defined volatility or liquidity threshold). Groups
+    with fewer than two observations are reported as insufficient rather than
+    assigned misleading likelihood-ratio p-values.
+    """
+    if regime_col not in data.columns:
+        raise ValueError(f"missing regime column: {regime_col}")
+    if data[regime_col].isna().any() or (data[regime_col].astype(str).str.strip() == "").any():
+        raise ValueError("regime labels must be present and non-empty")
+
+    rows: list[dict[str, object]] = []
+    for regime, group in data.groupby(regime_col, sort=False, dropna=False):
+        row: dict[str, object] = {
+            "regime": str(regime),
+            "observations": int(len(group)),
+            "exceptions": None,
+            "exception_rate": None,
+            "target_exception_rate": float(target_exception_rate),
+            "kupiec_p_value": None,
+            "independence_p_value": None,
+            "conditional_coverage_p_value": None,
+            "ee_mae": None,
+            "ee_rmse": None,
+            "ee_bias": None,
+            "status": "ok",
+        }
+        if len(group) < 2:
+            row["status"] = "insufficient observations"
+            rows.append(row)
+            continue
+        result = backtest_exposure_forecasts(
+            group.drop(columns=[regime_col]),
+            observed_col=observed_col,
+            pfe_col=pfe_col,
+            expected_col=expected_col,
+            target_exception_rate=target_exception_rate,
+        )
+        row.update({
+            "exceptions": result["n_exceptions"],
+            "exception_rate": result["exception_rate"],
+            "kupiec_p_value": result["kupiec_p_value"],
+            "independence_p_value": result["independence_p_value"],
+            "conditional_coverage_p_value": result["conditional_coverage_p_value"],
+            "ee_mae": result["ee_mae"],
+            "ee_rmse": result["ee_rmse"],
+            "ee_bias": result["ee_bias"],
+        })
+        rows.append(row)
+    return pd.DataFrame(rows)
