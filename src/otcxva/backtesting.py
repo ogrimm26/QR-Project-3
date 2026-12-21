@@ -106,6 +106,10 @@ def backtest_exposure_forecasts(
         raise ValueError(f"missing required columns: {missing}")
     if len(data) < 2:
         raise ValueError("at least two observations are required for independence testing")
+    if "date" in data.columns:
+        dates = pd.Index(data["date"])
+        if dates.hasnans or not dates.is_unique or not dates.is_monotonic_increasing:
+            raise ValueError("date values must be non-missing, unique and increasing")
     observed = data[observed_col].to_numpy(dtype=float)
     pfe = data[pfe_col].to_numpy(dtype=float)
     if not np.all(np.isfinite(observed)) or not np.all(np.isfinite(pfe)):
