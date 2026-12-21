@@ -272,3 +272,19 @@ def test_backtest_by_regime_rejects_missing_labels():
     })
     with pytest.raises(ValueError, match="regime labels"):
         backtest_by_regime(data)
+
+
+
+def test_backtest_by_regime_validates_target_and_required_columns():
+    from otcxva.backtesting import backtest_by_regime
+
+    data = pd.DataFrame({"regime": ["normal", "normal"]})
+    with pytest.raises(ValueError, match="missing required"):
+        backtest_by_regime(data)
+    data = pd.DataFrame({
+        "regime": ["normal", "normal"],
+        "observed_exposure": [0.0, 1.0],
+        "pfe_975": [1.0, 1.0],
+    })
+    with pytest.raises(ValueError, match="strictly between"):
+        backtest_by_regime(data, target_exception_rate=1.0)
