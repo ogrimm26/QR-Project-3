@@ -40,7 +40,7 @@ The dashboard contains six workspaces:
 - **Exposure overview** — EE/PFE/ENE profiles, XVA attribution and netting benefit.
 - **Stress & sensitivity** — wrong-way loading, CSA threshold/call cadence and path-count convergence.
 - **Multi-currency lab** — FX forwards, two-curve discounting, cross-currency swap cashflows and FX/curve sensitivities.
-- **Backtesting** — out-of-sample PFE exception coverage, Kupiec and Christoffersen diagnostics, exception timeline and EE forecast errors. Supports timestamped historical forecast snapshots, scope validation, rolling exception rates and a downloadable CSV template; the built-in held-out path is explicitly synthetic.
+- **Backtesting** — out-of-sample PFE exception coverage, Kupiec and Christoffersen diagnostics, exception timeline and EE forecast errors. Supports timestamped historical forecast snapshots, scope validation, rolling exception rates, a downloadable CSV template and forecast snapshot export; the built-in held-out path is explicitly synthetic.
 - **Portfolio & assumptions** — the synthetic swap book and current model inputs.
 - **Research agenda** — implemented methods, open questions and source literature.
 

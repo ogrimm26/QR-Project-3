@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -13,6 +14,11 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
+from otcxva.backtesting import (
+    backtest_exposure_forecasts,
+    build_forecast_snapshot,
+    simulation_holdout_panel,
+)
 from otcxva.data import demo_portfolio
 from otcxva.engine import run_engine
 from otcxva.experiments import run_research_suite
@@ -228,9 +234,33 @@ elif page == "Multi-currency lab":
     st.markdown('<div class="note">Each currency leg is discounted on its own curve and the foreign-currency PV is translated at spot. Production valuation additionally requires market conventions, payment schedules, basis calibration, collateral currency, FX reset mechanics where applicable, and independent benchmark checks.</div>', unsafe_allow_html=True)
 
 elif page == "Backtesting":
-    from otcxva.backtesting import backtest_exposure_forecasts, simulation_holdout_panel
-
     st.markdown('<div class="section-label">Out-of-sample exposure validation</div>', unsafe_allow_html=True)
+    with st.expander("Archive a forecast snapshot for future backtesting"):
+        st.caption("Save the current run's forecast now, before the observation date. Fill observed_exposure only after the realised exposure is available; retain the original forecast unchanged.")
+        c1, c2 = st.columns(2)
+        with c1:
+            forecast_asof = st.date_input("Forecast as-of date", value=date.today(), key="snapshot_asof")
+            horizon_days = st.number_input("Horizon (business days)", min_value=1, max_value=260, value=10, step=1)
+            portfolio_id = st.text_input("Portfolio ID", value="demo_book")
+        with c2:
+            observation_date = st.date_input("Observation date", value=date.today() + timedelta(days=14), key="snapshot_observation")
+            snapshot_currency = st.text_input("Currency", value="INR")
+            model_version = st.text_input("Model version", value="otcxva-0.1")
+        try:
+            forecast_snapshot = build_forecast_snapshot(
+                result, forecast_asof, observation_date, int(horizon_days),
+                portfolio_id, snapshot_currency, model_version,
+            )
+            st.dataframe(forecast_snapshot, use_container_width=True, hide_index=True)
+            st.download_button(
+                "Download forecast snapshot",
+                forecast_snapshot.to_csv(index=False),
+                "otcxva_forecast_snapshot.csv",
+                "text/csv",
+            )
+        except ValueError as exc:
+            st.warning(f"Snapshot cannot be created: {exc}")
+
     st.caption("PFE exceptions are observed positive exposures above the forecast PFE. The built-in example holds out one Monte Carlo path; it is a simulation diagnostic, not historical evidence.")
     import pandas as pd
 

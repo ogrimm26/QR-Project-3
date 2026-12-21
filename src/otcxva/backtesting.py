@@ -252,3 +252,63 @@ def backtest_exposure_forecasts(
         ee_rmse=ee_rmse,
         ee_bias=ee_bias,
     ).as_dict()
+
+
+def build_forecast_snapshot(
+    result: object,
+    forecast_asof: str | pd.Timestamp,
+    observation_date: str | pd.Timestamp,
+    horizon_days: int,
+    portfolio_id: str,
+    currency: str,
+    model_version: str,
+) -> pd.DataFrame:
+    """Archive one PFE/EE forecast row from an engine run for later realisation.
+
+    The engine grid is measured in years using a 252-business-day convention.
+    The nearest available simulation date must be within half a grid step of the
+    requested horizon. Observed exposure remains NaN until the outcome is known.
+    """
+    if not isinstance(horizon_days, (int, np.integer)) or horizon_days <= 0:
+        raise ValueError("horizon_days must be a positive integer")
+    metadata = {"portfolio_id": portfolio_id, "currency": currency, "model_version": model_version}
+    if any(not isinstance(value, str) or not value.strip() for value in metadata.values()):
+        raise ValueError("portfolio_id, currency and model_version must be non-empty strings")
+
+    asof = pd.to_datetime(forecast_asof, utc=True, errors="coerce")
+    realised_at = pd.to_datetime(observation_date, utc=True, errors="coerce")
+    if pd.isna(asof) or pd.isna(realised_at) or asof >= realised_at:
+        raise ValueError("forecast_asof must be a valid timestamp before observation_date")
+
+    times = np.asarray(result.times, dtype=float)
+    profiles = result.profiles
+    required = {"pfe_97_5", "ee"}
+    if not required.issubset(profiles.columns):
+        raise ValueError(f"engine profiles must contain columns {sorted(required)}")
+    if len(times) != len(profiles) or len(times) < 2:
+        raise ValueError("engine times and profiles must have matching lengths of at least two")
+    if not np.all(np.isfinite(times)) or np.any(np.diff(times) <= 0.0):
+        raise ValueError("engine times must be finite and strictly increasing")
+
+    target_years = horizon_days / 252.0
+    index = int(np.argmin(np.abs(times - target_years)))
+    step = float(np.median(np.diff(times)))
+    if abs(float(times[index]) - target_years) > step / 2.0 + 1e-10:
+        raise ValueError("requested horizon is not represented on the simulation grid")
+    pfe = float(profiles.iloc[index]["pfe_97_5"])
+    ee = float(profiles.iloc[index]["ee"])
+    if not np.isfinite(pfe) or not np.isfinite(ee) or pfe < 0.0 or ee < 0.0:
+        raise ValueError("engine PFE and EE forecasts must be finite and non-negative")
+
+    return pd.DataFrame([{
+        "forecast_asof": asof.isoformat(),
+        "observation_date": realised_at.isoformat(),
+        "horizon_days": int(horizon_days),
+        "forecast_horizon_years": float(times[index]),
+        "portfolio_id": portfolio_id.strip(),
+        "currency": currency.strip().upper(),
+        "model_version": model_version.strip(),
+        "observed_exposure": np.nan,
+        "pfe_975": pfe,
+        "predicted_ee": ee,
+    }])
