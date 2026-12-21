@@ -1,17 +1,21 @@
 # Exposure backtesting methodology
 
-## Data contract
+## Forecast snapshot contract
 
-The backtesting interface consumes one out-of-sample observation per valuation date and a forecast made before that observation. Required CSV columns are:
+Each row is one realised portfolio-level observation at a fixed horizon. Required fields:
 
-- `observed_exposure`: realised positive exposure at the stated horizon and valuation basis.
-- `pfe_975`: forecast 97.5% PFE for the same horizon, netting scope, currency and valuation convention.
+- `observed_exposure`: realised positive exposure at the observation date.
+- `pfe_975`: forecast 97.5% PFE for the same horizon and portfolio.
+- `forecast_asof`: timestamp at which the forecast was generated.
+- `observation_date`: timestamp of the realised exposure.
 
-Optional columns are `date` and `predicted_ee`. Dates should be ordered, unique and aligned to the forecast horizon. The implementation deliberately does not silently resample, fill missing observations or reconcile different currencies. Users must construct a valid observation panel before upload.
+Recommended scope fields are `portfolio_id`, `netting_set`, `currency`, `horizon_days` and `model_version`; `predicted_ee` is optional. Every forecast timestamp must strictly precede its observation. If any scope field is present, the current pooled test requires it to be constant across the file. Partition the data and run separate tests rather than pooling different currencies, horizons, netting sets, portfolios or model versions. This prevents a misleading aggregate coverage statistic from hiding a local calibration failure.
+
+The implementation rejects missing or invalid timestamps, forecast look-ahead, duplicate/out-of-order observation dates, mixed scope fields, non-finite values and negative positive-exposure inputs. It does not silently repair, resample, interpolate or currency-convert observations.
 
 ## PFE exception tests
 
-An exception occurs when observed positive exposure strictly exceeds forecast PFE. For target exception probability \(\alpha=2.5\%\), the unconditional-coverage test compares the observed exception frequency \(\hat p=k/n\) with \(\alpha\):
+An exception occurs when observed positive exposure strictly exceeds forecast PFE. For target exception probability \(\alpha=2.5\%\), the unconditional-coverage test compares observed exception frequency \(\hat p=k/n\) with \(\alpha\):
 
 \[
 LR_{uc}=-2\left[\ell(\alpha;k,n)-\ell(\hat p;k,n)\right],
@@ -19,18 +23,18 @@ LR_{uc}=-2\left[\ell(\alpha;k,n)-\ell(\hat p;k,n)\right],
 \ell(p;k,n)=k\log p+(n-k)\log(1-p).
 \]
 
-Under the null, this is asymptotically chi-square with one degree of freedom (Kupiec). The independence test compares an iid Bernoulli exception sequence with a first-order two-state Markov alternative using the four transition counts \(n_{00},n_{01},n_{10},n_{11}\) (Christoffersen). Conditional coverage is the sum of the unconditional-coverage and independence likelihood-ratio statistics.
+Under the null, this is asymptotically chi-square with one degree of freedom (Kupiec). The independence test compares an iid Bernoulli exception sequence with a first-order two-state Markov alternative using transition counts \(n_{00},n_{01},n_{10},n_{11}\) (Christoffersen). Conditional coverage is the sum of the unconditional-coverage and independence likelihood-ratio statistics and is asymptotically chi-square with two degrees of freedom.
 
-The implementation reports p-values, but small samples and rare 2.5% exceptions make asymptotic tests low-powered. A non-rejection is not evidence that the model is correct. For production-grade analysis, supplement these tests with exact/binomial confidence intervals, duration tests, conditional coverage, stress-period stratification and bootstrap uncertainty.
+The dashboard reports asymptotic p-values and a trailing rolling exception rate. Rare 2.5% exceptions and small samples make asymptotic tests low-powered. Rolling rates are descriptive and overlapping windows are not independent tests. A non-rejection is not evidence that the model is correct. Supplement with exact/binomial confidence intervals, duration tests, stress-period stratification and bootstrap uncertainty.
 
 ## Expected-exposure forecast errors
 
 If `predicted_ee` is supplied, the dashboard reports MAE, RMSE and signed bias (forecast minus realised exposure). These are pointwise forecast diagnostics; they do not replace distributional calibration tests.
 
-## Synthetic holdout mode
+## Simulation holdout diagnostic
 
-The dashboard's built-in example uses one simulated path as a held-out pseudo-realisation and estimates PFE/EE from the remaining paths. This avoids using the held-out path in its own forecast, but it is still a model-generated experiment, not a historical backtest and not independent evidence about real-world calibration.
+The dashboard's internal example selects one Monte Carlo path as a pseudo-realisation and estimates PFE/EE from the remaining paths. The selected path is excluded from its own forecast. This is a useful pipeline self-test, but it remains model-generated and temporally dependent—not historical backtesting or independent evidence of real-world calibration.
 
 ## Interpretation controls
 
-A meaningful historical backtest requires: consistent trade population and netting scope; valuation dates and horizons fixed in advance; forecast snapshots timestamped before realised outcomes; consistent collateral/MPOR assumptions; treatment of matured, terminated and newly entered trades; and an explicit policy for missing data and overlapping horizons. Do not pool heterogeneous currencies or horizons without normalisation or stratification.
+A meaningful historical backtest requires consistent trade population and netting scope; valuation dates and horizons fixed in advance; forecast snapshots timestamped before realised outcomes; consistent collateral/MPOR assumptions; treatment of matured, terminated and newly entered trades; and explicit policies for missing data and overlapping horizons. Backtest forecasts must be archived at generation time: recomputing them later with revised trades, market data, model code or parameters creates look-ahead and survivorship risks.
