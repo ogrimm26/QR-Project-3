@@ -228,19 +228,25 @@ elif page == "Multi-currency lab":
     st.markdown('<div class="note">Each currency leg is discounted on its own curve and the foreign-currency PV is translated at spot. Production valuation additionally requires market conventions, payment schedules, basis calibration, collateral currency, FX reset mechanics where applicable, and independent benchmark checks.</div>', unsafe_allow_html=True)
 
 elif page == "Backtesting":
-    from otcxva.backtesting import backtest_exposure_forecasts
+    from otcxva.backtesting import backtest_exposure_forecasts, simulation_holdout_panel
 
     st.markdown('<div class="section-label">Out-of-sample exposure validation</div>', unsafe_allow_html=True)
     st.caption("PFE exceptions are observed positive exposures above the forecast PFE. The built-in example holds out one Monte Carlo path; it is a simulation diagnostic, not historical evidence.")
     import pandas as pd
 
-    default_data = pd.DataFrame({
-        "date": result.times,
-        "observed_exposure": result.exposure_paths[0, :, :].sum(axis=1),
-        "pfe_975": np.quantile(result.exposure_paths[1:, :, :].sum(axis=2), 0.975, axis=0),
-        "predicted_ee": result.exposure_paths[1:, :, :].sum(axis=2).mean(axis=0),
+    default_data = simulation_holdout_panel(result, confidence_level=0.975, holdout_path=0)
+    default_data = default_data.rename(columns={"time_years": "date"})
+    template = pd.DataFrame({
+        "forecast_asof": ["2026-01-01", "2026-01-02"],
+        "observation_date": ["2026-01-08", "2026-01-09"],
+        "horizon_days": [7, 7],
+        "currency": ["INR", "INR"],
+        "observed_exposure": [0.0, 125000.0],
+        "pfe_975": [100000.0, 110000.0],
+        "predicted_ee": [45000.0, 52000.0],
     })
-    upload = st.file_uploader("Upload historical backtest CSV", type=["csv"], help="Required columns: observed_exposure, pfe_975. Optional: date, predicted_ee. Use one out-of-sample observation per date and consistent currency/valuation basis.")
+    st.download_button("Download CSV template", template.to_csv(index=False), "exposure_backtest_template.csv", "text/csv")
+    upload = st.file_uploader("Upload historical backtest CSV", type=["csv"], help="Required: observed_exposure, pfe_975. Recommended: forecast_asof, observation_date, horizon_days, currency and model_version. One portfolio-level observation per date and fixed horizon.")
     if upload is not None:
         try:
             backtest_data = pd.read_csv(upload)
@@ -288,7 +294,7 @@ elif page == "Backtesting":
                 e1.metric("EE forecast MAE", f"{bt['ee_mae']:,.2f}")
                 e2.metric("EE forecast RMSE", f"{bt['ee_rmse']:,.2f}")
                 e3.metric("EE forecast bias", f"{bt['ee_bias']:+,.2f}")
-            st.markdown(f'<div class="note">Data: {source_label}. Kupiec tests unconditional exception frequency; Christoffersen tests first-order exception independence. A non-rejection is not proof of model correctness. Historical conclusions require genuinely out-of-sample observations, stable definitions, sufficient sample size and appropriate treatment of overlapping horizons.</div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="note">Data: {source_label}. Kupiec tests unconditional exception frequency; Christoffersen tests first-order exception independence. A non-rejection is not proof of model correctness. Historical conclusions require timestamped forecasts strictly before outcomes, one fixed portfolio/currency/horizon/model scope per test, sufficient sample size and appropriate treatment of overlapping horizons.</div>', unsafe_allow_html=True)
             st.dataframe(bt["summary"], use_container_width=True, hide_index=True)
         except (KeyError, ValueError) as exc:
             st.error(f"Backtest input validation failed: {exc}")
