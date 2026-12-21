@@ -53,6 +53,30 @@ def test_invalid_backtest_data_is_rejected(data):
         backtest_exposure_forecasts(data)
 
 
+def test_date_order_and_uniqueness_are_enforced():
+    unordered = pd.DataFrame({
+        "date": [2, 1, 3],
+        "observed_exposure": [0.0, 0.0, 0.0],
+        "pfe_975": [1.0, 1.0, 1.0],
+    })
+    duplicated = unordered.assign(date=[1, 1, 2])
+    with pytest.raises(ValueError, match="date values"):
+        backtest_exposure_forecasts(unordered)
+    with pytest.raises(ValueError, match="date values"):
+        backtest_exposure_forecasts(duplicated)
+
+
+def test_conditional_coverage_uses_two_degree_chi_square_tail():
+    data = pd.DataFrame({
+        "observed_exposure": [2.0, 0.0, 2.0, 0.0, 2.0, 0.0],
+        "pfe_975": [1.0] * 6,
+    })
+    result = backtest_exposure_forecasts(data)
+    assert result["conditional_coverage_p_value"] == pytest.approx(
+        np.exp(-result["conditional_coverage_lr"] / 2.0)
+    )
+
+
 def test_required_columns_and_target_rate_validation():
     data = pd.DataFrame({"observed_exposure": [0.0, 1.0]})
     with pytest.raises(ValueError, match="missing required"):
