@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from otcxva.backtesting import backtest_exposure_forecasts, simulation_holdout_panel
+from otcxva.backtesting import (\n    backtest_exposure_forecasts,\n    build_forecast_snapshot,\n    simulation_holdout_panel,\n)
 
 
 def test_perfect_pfe_coverage_and_ee_metrics():
@@ -175,3 +175,53 @@ def test_forecast_timestamp_columns_must_be_paired():
     })
     with pytest.raises(ValueError, match="must be supplied together"):
         backtest_exposure_forecasts(data)
+
+
+
+def test_build_forecast_snapshot_selects_horizon_and_preserves_provenance():
+    result = SimpleNamespace(
+        times=np.array([0.0, 1 / 52, 2 / 52, 3 / 52]),
+        profiles=pd.DataFrame({
+            "pfe_97_5": [0.0, 100.0, 200.0, 300.0],
+            "ee": [0.0, 50.0, 75.0, 100.0],
+        }),
+    )
+    snapshot = build_forecast_snapshot(
+        result,
+        forecast_asof="2026-01-01",
+        observation_date="2026-01-15",
+        horizon_days=10,
+        portfolio_id="demo_book",
+        currency="inr",
+        model_version="v1",
+    )
+    row = snapshot.iloc[0]
+    assert row["pfe_975"] == pytest.approx(200.0)
+    assert row["predicted_ee"] == pytest.approx(75.0)
+    assert row["forecast_horizon_years"] == pytest.approx(2 / 52)
+    assert pd.isna(row["observed_exposure"])
+    assert row["currency"] == "INR"
+    assert row["horizon_days"] == 10
+
+
+@pytest.mark.parametrize("kwargs, message", [
+    ({"forecast_asof": "2026-01-15", "observation_date": "2026-01-15"}, "before"),
+    ({"forecast_asof": "not-a-date", "observation_date": "2026-01-20"}, "valid timestamp"),
+    ({"forecast_asof": "2026-01-01", "observation_date": "2026-01-20", "horizon_days": 500}, "not represented"),
+])
+def test_build_forecast_snapshot_rejects_invalid_inputs(kwargs, message):
+    result = SimpleNamespace(
+        times=np.array([0.0, 1 / 52, 2 / 52]),
+        profiles=pd.DataFrame({"pfe_97_5": [0.0, 100.0, 200.0], "ee": [0.0, 50.0, 75.0]}),
+    )
+    args = {
+        "forecast_asof": "2026-01-01",
+        "observation_date": "2026-01-15",
+        "horizon_days": 10,
+        "portfolio_id": "book",
+        "currency": "INR",
+        "model_version": "v1",
+    }
+    args.update(kwargs)
+    with pytest.raises(ValueError, match=message):
+        build_forecast_snapshot(result, **args)
