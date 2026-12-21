@@ -281,7 +281,7 @@ elif page == "Backtesting":
                 st.subheader("Exception timeline")
                 timeline = backtest_data.copy()
                 timeline["exception"] = bt["exceptions"]
-                x_axis = "date" if "date" in timeline.columns else timeline.index
+                x_axis = "observation_date" if "observation_date" in timeline.columns else ("date" if "date" in timeline.columns else timeline.index)
                 fig = px.scatter(timeline, x=x_axis, y="observed_exposure", color="exception", template="plotly_dark",
                                  color_discrete_map={True: "#e8ad68", False: "#58c8b5"},
                                  labels={"observed_exposure": "Observed exposure", "exception": "PFE breach"})
