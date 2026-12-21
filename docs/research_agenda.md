@@ -130,3 +130,8 @@ This is intentionally a deterministic valuation sandbox. It does **not** yet pro
 4. **Multi-currency exposure:** simulate correlated rates and FX; value foreign cashflows under collateral-currency-dependent discounting; aggregate only within enforceable netting sets.
 5. **Margin and liquidity:** add sensitivity-based SIMM-style calculations with versioned parameters and impulse-response measures for margin procyclicality.
 6. **Independent validation:** benchmark vanilla swaps and FX/XCCY cashflows against QuantLib / Strata where product support exists; preserve independent analytic oracles for all simplified cases.
+
+
+## Exposure backtesting
+
+The dashboard now includes a PFE backtesting workspace with strict CSV input columns, exception-rate coverage, Kupiec unconditional-coverage, Christoffersen independence and conditional-coverage diagnostics, plus EE forecast MAE/RMSE/bias. The built-in demonstration uses a held-out simulated path and is explicitly not historical validation. See [backtesting methodology](backtesting_methodology.md) for the data contract, likelihood-ratio tests and interpretation limits.
