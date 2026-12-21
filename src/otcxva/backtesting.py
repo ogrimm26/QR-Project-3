@@ -1,13 +1,12 @@
-"""Statistical backtesting diagnostics for exposure forecasts.
+"""Statistical diagnostics and forecast-snapshot utilities for exposure backtests.
 
-Rows must represent genuinely out-of-sample observations at a consistent
-valuation horizon. The module does not infer historical observations from
-simulated paths; the dashboard's internal example is labelled as synthetic.
+Historical tests require forecasts timestamped before their realised observations.
+The simulation holdout helper is a pipeline diagnostic only, never historical evidence.
 """
 from __future__ import annotations
 
-from math import erfc, sqrt
 from dataclasses import dataclass
+from math import erfc, sqrt
 
 import numpy as np
 import pandas as pd
@@ -15,7 +14,7 @@ import pandas as pd
 
 @dataclass(frozen=True)
 class BacktestResult:
-    """Compact PFE coverage and expected-exposure forecast diagnostics."""
+    """PFE coverage, exception dependence and expected-exposure diagnostics."""
 
     n_observations: int
     n_exceptions: int
@@ -28,6 +27,7 @@ class BacktestResult:
     conditional_coverage_lr: float
     conditional_coverage_p_value: float
     exceptions: np.ndarray
+    rolling_exception_rate: np.ndarray
     ee_mae: float | None
     ee_rmse: float | None
     ee_bias: float | None
@@ -46,6 +46,7 @@ class BacktestResult:
             "conditional_coverage_lr": self.conditional_coverage_lr,
             "conditional_coverage_p_value": self.conditional_coverage_p_value,
             "exceptions": self.exceptions,
+            "rolling_exception_rate": self.rolling_exception_rate,
             "ee_mae": self.ee_mae,
             "ee_rmse": self.ee_rmse,
             "ee_bias": self.ee_bias,
@@ -64,6 +65,45 @@ class BacktestResult:
         }
 
 
+def simulation_holdout_panel(
+    result: object,
+    confidence_level: float = 0.975,
+    holdout_path: int = 0,
+) -> pd.DataFrame:
+    """Create a pseudo-out-of-sample panel from one held-out Monte Carlo path.
+
+    All netting sets are summed within each path (not netted against one another).
+    Forecast quantiles and EE use every path except the selected holdout. This is
+    useful for exercising the data pipeline, but simulated paths are not historical
+    observations and temporal dependence remains in the held-out path.
+    """
+    paths = np.asarray(result.exposure_paths, dtype=float)
+    times = np.asarray(result.times, dtype=float)
+    if paths.ndim != 3 or paths.shape[1] != len(times) or paths.shape[2] < 1:
+        raise ValueError("exposure_paths must have shape (paths, times, netting_sets)")
+    if paths.shape[0] < 3:
+        raise ValueError("at least three paths are required for a holdout and forecast sample")
+    if not 0.0 < confidence_level < 1.0:
+        raise ValueError("confidence_level must lie strictly between zero and one")
+    if not isinstance(holdout_path, (int, np.integer)) or not 0 <= holdout_path < paths.shape[0]:
+        raise ValueError("holdout_path must identify an available simulation path")
+    if not np.all(np.isfinite(paths)) or np.any(paths < 0.0):
+        raise ValueError("exposure paths must be finite and non-negative")
+    if not np.all(np.isfinite(times)) or np.any(np.diff(times) <= 0.0):
+        raise ValueError("simulation times must be finite and strictly increasing")
+
+    portfolio_paths = paths.sum(axis=2)
+    forecast_paths = np.delete(portfolio_paths, holdout_path, axis=0)
+    alpha = 1.0 - confidence_level
+    pfe_column = f"pfe_{int(round(confidence_level * 1000))}"
+    return pd.DataFrame({
+        "time_years": times,
+        "observed_exposure": portfolio_paths[holdout_path],
+        pfe_column: np.quantile(forecast_paths, confidence_level, axis=0),
+        "predicted_ee": forecast_paths.mean(axis=0),
+    }).assign(target_exception_rate=alpha)
+
+
 def _bernoulli_log_likelihood(successes: int, trials: int, probability: float) -> float:
     """Bernoulli log likelihood with well-defined boundary probabilities."""
     failures = trials - successes
@@ -75,7 +115,7 @@ def _bernoulli_log_likelihood(successes: int, trials: int, probability: float) -
 
 
 def _chi2_1_sf(statistic: float) -> float:
-    """Survival function of chi-square(1), avoiding a SciPy runtime dependency."""
+    """Survival function of chi-square(1)."""
     return float(erfc(sqrt(max(statistic, 0.0) / 2.0)))
 
 
@@ -85,31 +125,65 @@ def _likelihood_ratio(null_ll: float, alternative_ll: float) -> float:
     return float(max(0.0, 2.0 * (alternative_ll - null_ll)))
 
 
+def _validate_snapshot_scope(data: pd.DataFrame) -> None:
+    """Reject mixed forecast horizons or portfolio scopes in a pooled test."""
+    if {"forecast_asof", "observation_date"} & set(data.columns):
+        if not {"forecast_asof", "observation_date"}.issubset(data.columns):
+            raise ValueError("forecast_asof and observation_date must be supplied together")
+        forecast_dates = pd.to_datetime(data["forecast_asof"], utc=True, errors="coerce")
+        observation_dates = pd.to_datetime(data["observation_date"], utc=True, errors="coerce")
+        if forecast_dates.isna().any() or observation_dates.isna().any():
+            raise ValueError("forecast and observation timestamps must be valid")
+        if not (forecast_dates < observation_dates).all():
+            raise ValueError("every forecast_asof must precede its observation_date")
+        if observation_dates.duplicated().any() or not observation_dates.is_monotonic_increasing:
+            raise ValueError("observation_date values must be unique and increasing")
+
+    if "date" in data.columns:
+        dates = pd.Index(data["date"])
+        if dates.hasnans or not dates.is_unique or not dates.is_monotonic_increasing:
+            raise ValueError("date values must be non-missing, unique and increasing")
+
+    # A single likelihood-ratio test assumes one coherent observation population.
+    for column in ("netting_set", "portfolio_id", "currency", "horizon_days", "model_version"):
+        if column in data.columns and data[column].isna().any():
+            raise ValueError(f"{column} values must be present when the column is supplied")
+        if column in data.columns and data[column].nunique(dropna=False) != 1:
+            raise ValueError(
+                f"mixed {column} values cannot be pooled; run separate backtests by {column}"
+            )
+    if "horizon_days" in data.columns:
+        horizons = pd.to_numeric(data["horizon_days"], errors="coerce")
+        if horizons.isna().any() or (horizons <= 0).any():
+            raise ValueError("horizon_days must be positive numeric values")
+
+
 def backtest_exposure_forecasts(
     data: pd.DataFrame,
     observed_col: str = "observed_exposure",
     pfe_col: str = "pfe_975",
     expected_col: str = "predicted_ee",
     target_exception_rate: float = 0.025,
+    rolling_window: int = 20,
 ) -> dict[str, object]:
     """Evaluate PFE coverage, exception clustering and optional EE forecasts.
 
-    Required columns are observed positive exposure and a pre-computed PFE
-    forecast. An exception is strictly observed > PFE. Optional predicted EE
-    is assessed with MAE, RMSE and signed bias (forecast minus observation).
+    Each row must represent one observation at a common horizon, portfolio,
+    currency and netting scope. If timestamps are provided, forecast_asof must
+    strictly precede observation_date. Exceptions use observed exposure > PFE.
     """
     if not 0.0 < target_exception_rate < 1.0:
         raise ValueError("target_exception_rate must lie strictly between zero and one")
+    if not isinstance(rolling_window, int) or rolling_window < 2:
+        raise ValueError("rolling_window must be an integer of at least two")
     required = [observed_col, pfe_col]
     missing = [column for column in required if column not in data.columns]
     if missing:
         raise ValueError(f"missing required columns: {missing}")
     if len(data) < 2:
         raise ValueError("at least two observations are required for independence testing")
-    if "date" in data.columns:
-        dates = pd.Index(data["date"])
-        if dates.hasnans or not dates.is_unique or not dates.is_monotonic_increasing:
-            raise ValueError("date values must be non-missing, unique and increasing")
+    _validate_snapshot_scope(data)
+
     observed = data[observed_col].to_numpy(dtype=float)
     pfe = data[pfe_col].to_numpy(dtype=float)
     if not np.all(np.isfinite(observed)) or not np.all(np.isfinite(pfe)):
@@ -122,12 +196,10 @@ def backtest_exposure_forecasts(
     k = int(exceptions.sum())
     rate = k / n
 
-    # Kupiec unconditional-coverage LR: H0 exception probability = alpha.
     null_ll = _bernoulli_log_likelihood(k, n, target_exception_rate)
     alternative_ll = _bernoulli_log_likelihood(k, n, rate)
     kupiec_lr = _likelihood_ratio(null_ll, alternative_ll)
 
-    # Christoffersen first-order independence LR, conditional on transition counts.
     previous, current = exceptions[:-1], exceptions[1:]
     n00 = int(np.sum(~previous & ~current))
     n01 = int(np.sum(~previous & current))
@@ -145,6 +217,14 @@ def backtest_exposure_forecasts(
     independence_lr = _likelihood_ratio(ll_independent, ll_markov)
     conditional_lr = kupiec_lr + independence_lr
 
+    window = min(rolling_window, n)
+    rolling_rate = (
+        pd.Series(exceptions.astype(float))
+        .rolling(window=window, min_periods=window)
+        .mean()
+        .to_numpy()
+    )
+
     ee_mae = ee_rmse = ee_bias = None
     if expected_col in data.columns:
         predicted_ee = data[expected_col].to_numpy(dtype=float)
@@ -155,7 +235,7 @@ def backtest_exposure_forecasts(
         ee_rmse = float(np.sqrt(np.mean(errors**2)))
         ee_bias = float(np.mean(errors))
 
-    result = BacktestResult(
+    return BacktestResult(
         n_observations=n,
         n_exceptions=k,
         exception_rate=rate,
@@ -167,8 +247,8 @@ def backtest_exposure_forecasts(
         conditional_coverage_lr=conditional_lr,
         conditional_coverage_p_value=float(np.exp(-conditional_lr / 2.0)),
         exceptions=exceptions,
+        rolling_exception_rate=rolling_rate,
         ee_mae=ee_mae,
         ee_rmse=ee_rmse,
         ee_bias=ee_bias,
-    )
-    return result.as_dict()
+    ).as_dict()
