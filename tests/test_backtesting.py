@@ -21,12 +21,12 @@ def test_perfect_pfe_coverage_and_ee_metrics():
 
 def test_exception_frequency_and_clustering_are_distinguished():
     dispersed = pd.DataFrame({
-        "observed_exposure": [2, 0, 2, 0, 2, 0, 2, 0, 2, 0],
-        "pfe_975": [1] * 10,
+        "observed_exposure": [2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0, 0],
+        "pfe_975": [1] * 20,
     })
     clustered = pd.DataFrame({
-        "observed_exposure": [2, 2, 2, 2, 2, 0, 0, 0, 0, 0],
-        "pfe_975": [1] * 10,
+        "observed_exposure": [2, 2, 2, 2, 2] + [0] * 15,
+        "pfe_975": [1] * 20,
     })
     a = backtest_exposure_forecasts(dispersed)
     b = backtest_exposure_forecasts(clustered)
