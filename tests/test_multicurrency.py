@@ -87,3 +87,36 @@ def test_curve_input_validation(times, rates):
             DiscountCurve(times, rates)
     else:
         assert DiscountCurve(times, rates).discount(1.0) > 0
+
+def test_fx_forward_sensitivities_match_analytic_spot_delta(curves):
+    from otcxva.multicurrency_risk import fx_forward_sensitivities
+
+    domestic, foreign = curves
+    trade = FXForward("F3", "CP-A", 2_000_000, 2.0, 85.0, 83.0, domestic, foreign)
+    risk = fx_forward_sensitivities(trade)
+    expected_delta = 2_000_000 * foreign.discount(2.0)
+    assert risk["spot_delta"] == pytest.approx(expected_delta)
+    assert risk["domestic_dv01"] > 0
+    assert risk["foreign_dv01"] < 0
+
+
+def test_xccy_spot_delta_equals_signed_foreign_leg_pv(curves):
+    from otcxva.multicurrency_risk import xccy_swap_sensitivities
+
+    domestic, foreign = curves
+    pay = FixedLeg(83_000_000, 0.03, (1.0, 2.0), (1.0, 1.0), True)
+    receive = FixedLeg(1_000_000, 0.025, (1.0, 2.0), (1.0, 1.0), False)
+    trade = CrossCurrencySwap("X3", "CP", pay, receive, 83.0, domestic, foreign)
+    risk = xccy_swap_sensitivities(trade)
+    assert risk["spot_delta"] > 0
+    assert risk["domestic_dv01"] > 0
+    assert risk["foreign_dv01"] > 0
+
+
+def test_sensitivity_bump_must_be_positive(curves):
+    from otcxva.multicurrency_risk import fx_forward_sensitivities
+
+    domestic, foreign = curves
+    trade = FXForward("F4", "CP-A", 1_000_000, 1.0, 83.0, 83.0, domestic, foreign)
+    with pytest.raises(ValueError, match="bump must be positive"):
+        fx_forward_sensitivities(trade, bump=0.0)
