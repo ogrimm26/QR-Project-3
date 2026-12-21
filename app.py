@@ -57,7 +57,7 @@ st.markdown(
 
 with st.sidebar:
     st.markdown("### ◈ Research controls")
-    page = st.radio("Workspace", ["Exposure overview", "Stress & sensitivity", "Multi-currency lab", "Portfolio & assumptions", "Research agenda"])
+    page = st.radio("Workspace", ["Exposure overview", "Stress & sensitivity", "Multi-currency lab", "Backtesting", "Portfolio & assumptions", "Research agenda"])
     st.divider()
     paths = st.slider("Monte Carlo paths", 256, 10_000, 2048, step=256)
     seed = st.number_input("Random seed", min_value=0, max_value=2**31 - 1, value=2026)
@@ -225,6 +225,72 @@ elif page == "Multi-currency lab":
     risk_b.metric("Domestic +1bp ΔNPV", f"₹{xccy_risk['domestic_dv01']:,.0f}")
     risk_c.metric("Foreign +1bp ΔNPV", f"₹{xccy_risk['foreign_dv01']:,.0f}")
     st.markdown('<div class="note">Each currency leg is discounted on its own curve and the foreign-currency PV is translated at spot. Production valuation additionally requires market conventions, payment schedules, basis calibration, collateral currency, FX reset mechanics where applicable, and independent benchmark checks.</div>', unsafe_allow_html=True)
+
+elif page == "Backtesting":
+    from otcxva.backtesting import backtest_exposure_forecasts
+
+    st.markdown('<div class="section-label">Out-of-sample exposure validation</div>', unsafe_allow_html=True)
+    st.caption("PFE exceptions are observed positive exposures above the forecast PFE. The built-in example holds out one Monte Carlo path; it is a simulation diagnostic, not historical evidence.")
+    import pandas as pd
+
+    default_data = pd.DataFrame({
+        "date": result.times,
+        "observed_exposure": result.exposure_paths[0, :, :].sum(axis=1),
+        "pfe_975": np.quantile(result.exposure_paths[1:, :, :].sum(axis=2), 0.975, axis=0),
+        "predicted_ee": result.exposure_paths[1:, :, :].sum(axis=2).mean(axis=0),
+    })
+    upload = st.file_uploader("Upload historical backtest CSV", type=["csv"], help="Required columns: observed_exposure, pfe_975. Optional: date, predicted_ee. Use one out-of-sample observation per date and consistent currency/valuation basis.")
+    if upload is not None:
+        try:
+            backtest_data = pd.read_csv(upload)
+            source_label = "Uploaded historical observations"
+        except Exception as exc:
+            st.error(f"Could not read CSV: {exc}")
+            backtest_data = None
+            source_label = "Invalid upload"
+    else:
+        backtest_data = default_data
+        source_label = "Held-out simulated path"
+    if backtest_data is not None:
+        try:
+            bt = backtest_exposure_forecasts(backtest_data)
+            n = bt["n_observations"]
+            k = bt["n_exceptions"]
+            m1, m2, m3, m4 = st.columns(4)
+            m1.metric("Observations", f"{n:,}")
+            m2.metric("PFE exceptions", f"{k:,}")
+            m3.metric("Exception rate", f"{bt['exception_rate']:.2%}", f"Target: {bt['target_exception_rate']:.2%}")
+            m4.metric("Kupiec LR p-value", f"{bt['kupiec_p_value']:.4f}")
+            left, right = st.columns(2)
+            with left:
+                st.subheader("PFE coverage")
+                coverage = pd.DataFrame({"Measure": ["Observed exception rate", "Target exception rate"], "Rate": [bt["exception_rate"], bt["target_exception_rate"]]})
+                fig = px.bar(coverage, x="Measure", y="Rate", template="plotly_dark", range_y=[0, max(0.05, bt["exception_rate"] * 1.25, bt["target_exception_rate"] * 1.25)])
+                fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", height=300, yaxis_tickformat=".1%")
+                st.plotly_chart(fig, use_container_width=True)
+                st.metric("Christoffersen independence p-value", f"{bt['independence_p_value']:.4f}")
+                st.metric("Conditional coverage p-value", f"{bt['conditional_coverage_p_value']:.4f}")
+            with right:
+                st.subheader("Exception timeline")
+                timeline = backtest_data.copy()
+                timeline["exception"] = bt["exceptions"]
+                x_axis = "date" if "date" in timeline.columns else timeline.index
+                fig = px.scatter(timeline, x=x_axis, y="observed_exposure", color="exception", template="plotly_dark",
+                                 color_discrete_map={True: "#e8ad68", False: "#58c8b5"},
+                                 labels={"observed_exposure": "Observed exposure", "exception": "PFE breach"})
+                fig.add_scatter(x=timeline[x_axis] if isinstance(x_axis, str) else timeline.index,
+                                y=timeline["pfe_975"], mode="lines", name="PFE 97.5%", line=dict(color="#9a8bd4", dash="dash"))
+                fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", height=300)
+                st.plotly_chart(fig, use_container_width=True)
+            if bt["ee_mae"] is not None:
+                e1, e2, e3 = st.columns(3)
+                e1.metric("EE forecast MAE", f"{bt['ee_mae']:,.2f}")
+                e2.metric("EE forecast RMSE", f"{bt['ee_rmse']:,.2f}")
+                e3.metric("EE forecast bias", f"{bt['ee_bias']:+,.2f}")
+            st.markdown(f'<div class="note">Data: {source_label}. Kupiec tests unconditional exception frequency; Christoffersen tests first-order exception independence. A non-rejection is not proof of model correctness. Historical conclusions require genuinely out-of-sample observations, stable definitions, sufficient sample size and appropriate treatment of overlapping horizons.</div>', unsafe_allow_html=True)
+            st.dataframe(bt["summary"], use_container_width=True, hide_index=True)
+        except (KeyError, ValueError) as exc:
+            st.error(f"Backtest input validation failed: {exc}")
 
 elif page == "Portfolio & assumptions":
     st.markdown('<div class="section-label">Illustrative swap book</div>', unsafe_allow_html=True)
