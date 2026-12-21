@@ -289,6 +289,17 @@ elif page == "Backtesting":
                                 y=timeline["pfe_975"], mode="lines", name="PFE 97.5%", line=dict(color="#9a8bd4", dash="dash"))
                 fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", height=300)
                 st.plotly_chart(fig, use_container_width=True)
+            rolling = pd.DataFrame({
+                "date": timeline[x_axis] if isinstance(x_axis, str) else timeline.index,
+                "rolling_exception_rate": bt["rolling_exception_rate"],
+            }).dropna()
+            if not rolling.empty:
+                st.subheader("Rolling exception rate")
+                rolling_fig = px.line(rolling, x="date", y="rolling_exception_rate", template="plotly_dark")
+                rolling_fig.add_hline(y=bt["target_exception_rate"], line_dash="dash", annotation_text="Target")
+                rolling_fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+                                          height=260, yaxis_tickformat=".1%")
+                st.plotly_chart(rolling_fig, use_container_width=True)
             if bt["ee_mae"] is not None:
                 e1, e2, e3 = st.columns(3)
                 e1.metric("EE forecast MAE", f"{bt['ee_mae']:,.2f}")
