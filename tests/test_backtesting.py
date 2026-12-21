@@ -4,7 +4,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from otcxva.backtesting import (\n    backtest_exposure_forecasts,\n    build_forecast_snapshot,\n    simulation_holdout_panel,\n)
+from otcxva.backtesting import (
+    backtest_exposure_forecasts,
+    build_forecast_snapshot,
+    simulation_holdout_panel,
+)
 
 
 def test_perfect_pfe_coverage_and_ee_metrics():
