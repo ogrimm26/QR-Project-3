@@ -329,8 +329,13 @@ def backtest_by_regime(
     with fewer than two observations are reported as insufficient rather than
     assigned misleading likelihood-ratio p-values.
     """
-    if regime_col not in data.columns:
-        raise ValueError(f"missing regime column: {regime_col}")
+    if data.empty:
+        raise ValueError("regime backtest data must not be empty")
+    if not 0.0 < target_exception_rate < 1.0:
+        raise ValueError("target_exception_rate must lie strictly between zero and one")
+    missing = [column for column in (regime_col, observed_col, pfe_col) if column not in data.columns]
+    if missing:
+        raise ValueError(f"missing required columns: {missing}")
     if data[regime_col].isna().any() or (data[regime_col].astype(str).str.strip() == "").any():
         raise ValueError("regime labels must be present and non-empty")
 
