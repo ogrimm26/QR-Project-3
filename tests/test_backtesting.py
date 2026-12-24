@@ -229,3 +229,62 @@ def test_build_forecast_snapshot_rejects_invalid_inputs(kwargs, message):
     args.update(kwargs)
     with pytest.raises(ValueError, match=message):
         build_forecast_snapshot(result, **args)
+
+
+
+def test_backtest_by_regime_separates_normal_and_stress_coverage():
+    from otcxva.backtesting import backtest_by_regime
+
+    data = pd.DataFrame({
+        "regime": ["normal"] * 10 + ["stress"] * 10,
+        "observed_exposure": [0.0] * 10 + [2.0] * 10,
+        "pfe_975": [1.0] * 20,
+    })
+    summary = backtest_by_regime(data).set_index("regime")
+    assert summary.loc["normal", "exceptions"] == 0
+    assert summary.loc["stress", "exceptions"] == 10
+    assert summary.loc["normal", "exception_rate"] == 0.0
+    assert summary.loc["stress", "exception_rate"] == 1.0
+    assert (summary["status"] == "ok").all()
+
+
+def test_backtest_by_regime_flags_small_groups_without_fake_p_values():
+    from otcxva.backtesting import backtest_by_regime
+
+    data = pd.DataFrame({
+        "regime": ["normal", "stress", "stress"],
+        "observed_exposure": [0.0, 2.0, 0.0],
+        "pfe_975": [1.0, 1.0, 1.0],
+    })
+    summary = backtest_by_regime(data).set_index("regime")
+    assert summary.loc["normal", "status"] == "insufficient observations"
+    assert pd.isna(summary.loc["normal", "kupiec_p_value"])
+    assert summary.loc["stress", "status"] == "ok"
+
+
+def test_backtest_by_regime_rejects_missing_labels():
+    from otcxva.backtesting import backtest_by_regime
+
+    data = pd.DataFrame({
+        "regime": ["normal", None],
+        "observed_exposure": [0.0, 2.0],
+        "pfe_975": [1.0, 1.0],
+    })
+    with pytest.raises(ValueError, match="regime labels"):
+        backtest_by_regime(data)
+
+
+
+def test_backtest_by_regime_validates_target_and_required_columns():
+    from otcxva.backtesting import backtest_by_regime
+
+    data = pd.DataFrame({"regime": ["normal", "normal"]})
+    with pytest.raises(ValueError, match="missing required"):
+        backtest_by_regime(data)
+    data = pd.DataFrame({
+        "regime": ["normal", "normal"],
+        "observed_exposure": [0.0, 1.0],
+        "pfe_975": [1.0, 1.0],
+    })
+    with pytest.raises(ValueError, match="strictly between"):
+        backtest_by_regime(data, target_exception_rate=1.0)
